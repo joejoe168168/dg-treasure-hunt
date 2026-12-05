@@ -223,14 +223,16 @@ function portholeMaterial() {
 }
 
 // Cached GLB loader so shared landmarks (e.g., Star Ferry Pier) parse once and clone cleanly
+const GLB_VERSION = 'v=2.2';
 const glbCache = new Map();
 function loadHeroGlb(url, parent, fallbackGroup = null) {
-  if (!glbCache.has(url)) {
-    glbCache.set(url, new Promise((resolve, reject) => {
-      gltfLoader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+  const versionedUrl = url.includes('?') ? `${url}&${GLB_VERSION}` : `${url}?${GLB_VERSION}`;
+  if (!glbCache.has(versionedUrl)) {
+    glbCache.set(versionedUrl, new Promise((resolve, reject) => {
+      gltfLoader.load(versionedUrl, (gltf) => resolve(gltf.scene), undefined, reject);
     }));
   }
-  glbCache.get(url).then((template) => {
+  glbCache.get(versionedUrl).then((template) => {
     const root = template.clone(true);
     root.traverse((node) => {
       if (node.isMesh) {
