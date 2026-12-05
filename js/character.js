@@ -32,8 +32,8 @@ export const CHARACTER_VARIANTS = Object.freeze([
     id: 'classic',
     name: 'Hailey',
     zh: '希希 · 經典雙馬尾',
-    en: 'Hailey · Classic Pigtails',
-    subtitle: '均衡身形 · Balanced',
+    en: 'Hailey · Twin Pigtails',
+    subtitle: '雙馬尾標準型 · Twin-Tails',
     avatar: 'assets/avatars/classic.jpg',
     heightScale: 1.0,
     torsoRadius: 1.0,
@@ -45,82 +45,87 @@ export const CHARACTER_VARIANTS = Object.freeze([
     limbThick: 1.0,
     headScale: [1.0, 1.03, 0.96],
     hairStyle: 'pigtails',
+    hairColor: 0x3b2417,
     glasses: false,
   }),
   Object.freeze({
     id: 'tall',
     name: 'Chloe',
-    zh: '晴晴 · 高挑運動型',
+    zh: '晴晴 · 高挑長馬尾',
     en: 'Chloe · Tall & Sporty',
-    subtitle: '高挑長腿 · Athletic',
+    subtitle: '高挑高馬尾 · Tall Ponytail',
     avatar: 'assets/avatars/tall.jpg',
-    heightScale: 1.09,
-    torsoRadius: 0.96,
-    torsoHeight: 0.38,
+    heightScale: 1.18,
+    torsoRadius: 0.95,
+    torsoHeight: 0.39,
     skirtTop: 0.15,
-    skirtBottom: 0.32,
-    skirtHeight: 0.44,
-    legLen: 0.36,
+    skirtBottom: 0.315,
+    skirtHeight: 0.45,
+    legLen: 0.40,
     limbThick: 0.96,
-    headScale: [0.96, 1.05, 0.95],
+    headScale: [0.95, 1.05, 0.95],
     hairStyle: 'ponytail',
+    hairColor: 0x261912,
     glasses: false,
   }),
   Object.freeze({
     id: 'petite',
     name: 'Sophie',
-    zh: '柔柔 · 嬌小可愛型',
-    en: 'Sophie · Petite Junior',
-    subtitle: '小巧玲瓏 · Petite P1',
+    zh: '柔柔 · 嬌小冬菇頭',
+    en: 'Sophie · Petite Bob',
+    subtitle: '嬌小冬菇頭 · Petite Bob',
     avatar: 'assets/avatars/petite.jpg',
-    heightScale: 0.87,
+    heightScale: 0.79,
     torsoRadius: 0.95,
-    torsoHeight: 0.32,
+    torsoHeight: 0.31,
     skirtTop: 0.15,
-    skirtBottom: 0.32,
-    skirtHeight: 0.40,
-    legLen: 0.25,
-    limbThick: 0.95,
-    headScale: [1.06, 1.04, 1.0],
+    skirtBottom: 0.325,
+    skirtHeight: 0.39,
+    legLen: 0.22,
+    limbThick: 0.96,
+    headScale: [1.10, 1.06, 1.04],
     hairStyle: 'bob',
+    hairColor: 0x2c1e16,
     glasses: false,
   }),
   Object.freeze({
     id: 'curvy',
     name: 'Charlotte',
-    zh: '樂樂 · 圓潤活潑型',
-    en: 'Charlotte · Cheerful & Round',
-    subtitle: '圓潤可愛 · Chubby',
+    zh: '樂樂 · 圓潤孖辮眼鏡',
+    en: 'Charlotte · Braids & Glasses',
+    subtitle: '圓潤孖辮型 · Curvy Braids',
     avatar: 'assets/avatars/curvy.jpg',
-    heightScale: 0.98,
-    torsoRadius: 1.25,
+    heightScale: 0.96,
+    torsoRadius: 1.34,
     torsoHeight: 0.35,
-    skirtTop: 0.195,
-    skirtBottom: 0.40,
+    skirtTop: 0.215,
+    skirtBottom: 0.44,
     skirtHeight: 0.44,
-    legLen: 0.28,
-    limbThick: 1.25,
-    headScale: [1.15, 1.02, 1.06],
+    legLen: 0.27,
+    limbThick: 1.30,
+    headScale: [1.18, 1.03, 1.08],
     hairStyle: 'braids',
+    hairColor: 0x221712,
     glasses: true,
   }),
   Object.freeze({
     id: 'slender',
     name: 'Athena',
-    zh: '雅雅 · 修長斯文型',
-    en: 'Athena · Slender Prefect',
-    subtitle: '修長優雅 · Slender P6',
+    zh: '雅雅 · 修長及腰長直髮',
+    en: 'Athena · Long Straight Hair',
+    subtitle: '修長長直髮 · Waist-Length Hair',
     avatar: 'assets/avatars/slender.jpg',
-    heightScale: 1.06,
-    torsoRadius: 0.88,
-    torsoHeight: 0.37,
-    skirtTop: 0.14,
-    skirtBottom: 0.305,
-    skirtHeight: 0.45,
-    legLen: 0.34,
-    limbThick: 0.88,
-    headScale: [0.95, 1.04, 0.94],
+    heightScale: 1.12,
+    torsoRadius: 0.82,
+    torsoHeight: 0.38,
+    skirtTop: 0.132,
+    skirtBottom: 0.275,
+    skirtHeight: 0.46,
+    legLen: 0.37,
+    limbThick: 0.84,
+    headScale: [0.93, 1.04, 0.93],
     hairStyle: 'long',
+    hairColor: 0x16141a,
     glasses: false,
   }),
 ]);
@@ -129,8 +134,19 @@ export function getCharacterVariant(variantId = 'classic') {
   return CHARACTER_VARIANTS.find(v => v.id === variantId) || CHARACTER_VARIANTS[0];
 }
 
+const matCache = new Map();
+const geoCache = new Map();
 function mat(color, opts = {}) {
+  if (!opts.map) {
+    const k = String(color);
+    if (!matCache.has(k)) matCache.set(k, new THREE.MeshToonMaterial({ color }));
+    return matCache.get(k);
+  }
   return new THREE.MeshToonMaterial({ color, ...opts });
+}
+function G(key, factory) {
+  if (!geoCache.has(key)) geoCache.set(key, factory());
+  return geoCache.get(key);
 }
 
 let cachedBodiceMap = null;
@@ -254,7 +270,7 @@ export function createGirl(variantId = 'classic') {
   const skinM  = mat(spec.id === 'tall' ? COL.skinWarm : COL.skin);
   const whiteM = mat(COL.white);
   const navyM  = mat(COL.navy);
-  const hairM  = mat(spec.id === 'classic' ? COL.hairSoft : COL.hair);
+  const hairM  = mat(spec.hairColor || COL.hair);
   const shoeM  = mat(COL.shoe);
 
   const bodiceTex = getBodiceTexture();
@@ -276,7 +292,7 @@ export function createGirl(variantId = 'classic') {
 
   // ---------------- dress: knee-length white A-line pleated skirt ----------------
   const skirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(spec.skirtTop, spec.skirtBottom, spec.skirtHeight, 18, 1),
+    G(`skirt:${spec.id}`, () => new THREE.CylinderGeometry(spec.skirtTop, spec.skirtBottom, spec.skirtHeight, 18, 1)),
     whiteM,
   );
   skirt.position.y = spec.skirtHeight * 0.5;
@@ -292,7 +308,7 @@ export function createGirl(variantId = 'classic') {
   const hemTopR = spec.skirtTop + (spec.skirtBottom - spec.skirtTop) * tTop + 0.007;
   const hemBotR = spec.skirtTop + (spec.skirtBottom - spec.skirtTop) * tBot + 0.007;
   const hem = new THREE.Mesh(
-    new THREE.CylinderGeometry(hemTopR, hemBotR, hemH, 18, 1, true),
+    G(`hem:${spec.id}`, () => new THREE.CylinderGeometry(hemTopR, hemBotR, hemH, 18, 1, true)),
     navyM,
   );
   hem.position.y = hemY;
@@ -304,7 +320,7 @@ export function createGirl(variantId = 'classic') {
   const torsoY = spec.skirtHeight + spec.torsoHeight * 0.44;
   // thetaStart = Math.PI places u = 0.5 cleanly on +Z front with zero seam!
   const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(rTop, rBot, spec.torsoHeight, 20, 1, false, Math.PI, Math.PI * 2),
+    G(`torso:${spec.id}`, () => new THREE.CylinderGeometry(rTop, rBot, spec.torsoHeight, 20, 1, false, Math.PI, Math.PI * 2)),
     bodiceM,
   );
   torso.position.y = torsoY;
@@ -313,13 +329,13 @@ export function createGirl(variantId = 'classic') {
 
   // Neck cylinder connecting torso collarbone cleanly up to the head
   const neckY = torsoY + spec.torsoHeight * 0.5;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * spec.torsoRadius, 0.062 * spec.torsoRadius, 0.10, 12), skinM);
+  const neck = new THREE.Mesh(G(`neck:${spec.id}`, () => new THREE.CylinderGeometry(0.052 * spec.torsoRadius, 0.062 * spec.torsoRadius, 0.10, 12)), skinM);
   neck.position.y = neckY + 0.03;
   body.add(neck);
 
   // Left-chest patch pocket (+X = girl's left chest / viewer's right!) with
   // angled navy-blue top welt + circular navy "DGS" monogram!
-  const pocket = new THREE.Mesh(new THREE.PlaneGeometry(0.078, 0.088), pocketM);
+  const pocket = new THREE.Mesh(G('pocket', () => new THREE.PlaneGeometry(0.078, 0.088)), pocketM);
   pocket.position.set(rTop * 0.44, torsoY + spec.torsoHeight * 0.08, rTop * 0.96);
   pocket.rotation.y = 0.36;
   pocket.rotation.x = -0.04;
@@ -327,18 +343,14 @@ export function createGirl(variantId = 'classic') {
 
   // Medium-width dark navy-blue waist belt with subtle side belt loops
   const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(rBot * 1.025, spec.skirtTop * 1.14, 0.068, 18),
+    G(`belt:${spec.id}`, () => new THREE.CylinderGeometry(rBot * 1.025, spec.skirtTop * 1.14, 0.068, 18)),
     navyM,
   );
   belt.position.y = spec.skirtHeight + 0.002;
   body.add(belt);
 
-  // Neat school backpack on the back ONLY (no bulky front chest straps blocking the DGS pocket!)
-  const packW = 0.21 * Math.min(1.12, spec.torsoRadius);
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(packW, 0.24, 0.10), navyM);
-  pack.position.set(0, torsoY - 0.01, -(rTop + 0.045));
-  pack.castShadow = true;
-  body.add(pack);
+  // Keep the white back bodice clean & unobstructed (matching the real DGJS uniform photo)
+  // so every girl's distinct hairstyle & waist silhouette stands out crisply from behind!
 
   // ---------------- head ----------------
   const headG = new THREE.Group();
@@ -347,21 +359,21 @@ export function createGirl(variantId = 'classic') {
   parts.head = headG;
 
   const [hsx, hsy, hsz] = spec.headScale;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 16), skinM);
+  const head = new THREE.Mesh(G('head', () => new THREE.SphereGeometry(0.155, 18, 16)), skinM);
   head.position.y = 0.13;
   head.scale.set(hsx, hsy, hsz);
   head.castShadow = true;
   headG.add(head);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), skinM);
+    const ear = new THREE.Mesh(G('ear', () => new THREE.SphereGeometry(0.034, 8, 8)), skinM);
     ear.position.set(side * 0.152 * hsx, 0.12, 0.0);
     ear.scale.set(0.55, 0.95, 0.75);
     headG.add(ear);
   }
 
   const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.166, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    G('hairCap', () => new THREE.SphereGeometry(0.166, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62)),
     hairM,
   );
   hairCap.position.set(0, 0.158, -0.02);
@@ -369,7 +381,7 @@ export function createGirl(variantId = 'classic') {
   headG.add(hairCap);
 
   const fringe = new THREE.Mesh(
-    new THREE.SphereGeometry(0.163, 14, 8, 0, Math.PI, 0, Math.PI * 0.25),
+    G('fringe', () => new THREE.SphereGeometry(0.163, 14, 8, 0, Math.PI, 0, Math.PI * 0.25)),
     hairM,
   );
   fringe.position.set(0, 0.146, 0.012 * hsz);
@@ -377,134 +389,165 @@ export function createGirl(variantId = 'classic') {
   fringe.scale.set(hsx, hsy, hsz);
   headG.add(fringe);
 
-  // ---------------- variant-specific hairstyles ----------------
+  // ---------------- variant-specific high-visibility 3D hairstyles ----------------
   parts.pigtails = [];
   if (spec.hairStyle === 'pigtails') {
+    // Hailey: Wide bouncy high twin-tails projecting clearly out on left & right + big navy bow loops!
     for (const side of [-1, 1]) {
       const tail = new THREE.Group();
-      tail.position.set(side * 0.158 * hsx, 0.165, -0.025);
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), hairM);
-      tuft.scale.set(0.82, 1.55, 0.82);
-      tuft.position.y = -0.078;
-      tail.add(tuft);
-      const ribbon = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), navyM);
-      ribbon.scale.set(1.65, 0.75, 0.95);
-      ribbon.position.y = 0.014;
-      tail.add(ribbon);
-      tail.rotation.z = side * 0.35;
+      tail.position.set(side * 0.168 * hsx, 0.185, -0.02);
+      const puff = new THREE.Mesh(G('pt_puff', () => new THREE.SphereGeometry(0.088, 12, 10)), hairM);
+      puff.scale.set(0.95, 1.75, 0.95);
+      puff.position.set(side * 0.055, -0.095, -0.01);
+      puff.rotation.z = side * 0.35;
+      tail.add(puff);
+      // Crisp double-wing navy hair bow + white pearl knot
+      for (const wing of [-1, 1]) {
+        const loop = new THREE.Mesh(G('pt_loop', () => new THREE.SphereGeometry(0.036, 8, 8)), navyM);
+        loop.scale.set(1.35, 0.75, 0.65);
+        loop.position.set(wing * 0.034, 0.025, 0.01);
+        tail.add(loop);
+      }
+      const knot = new THREE.Mesh(G('pt_knot', () => new THREE.SphereGeometry(0.018, 8, 8)), whiteM);
+      knot.position.set(0, 0.025, 0.02);
+      tail.add(knot);
+      tail.rotation.z = side * 0.38;
       headG.add(tail);
       parts.pigtails.push(tail);
     }
   } else if (spec.hairStyle === 'ponytail') {
+    // Chloe: Voluminous high sporty ponytail arching far out behind her head + white/navy scrunchie!
     const pony = new THREE.Group();
-    pony.position.set(0, 0.255 * hsy, -0.105);
-    const scrunchie = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.018, 8, 12), navyM);
+    pony.position.set(0, 0.245 * hsy, -0.115);
+    const scrunchie = new THREE.Mesh(G('py_scrunch', () => new THREE.TorusGeometry(0.048, 0.022, 8, 14)), whiteM);
     scrunchie.rotation.x = Math.PI * 0.35;
     pony.add(scrunchie);
-    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.28, 12), hairM);
-    plume.position.set(-0.02, -0.06, -0.09);
-    plume.rotation.x = -Math.PI * 0.68;
-    plume.rotation.z = 0.18;
+    const crownPuff = new THREE.Mesh(G('py_puff', () => new THREE.SphereGeometry(0.082, 10, 10)), hairM);
+    crownPuff.position.set(0, 0.01, -0.065);
+    crownPuff.scale.set(1.0, 0.95, 1.35);
+    pony.add(crownPuff);
+    const plume = new THREE.Mesh(G('py_plume', () => new THREE.ConeGeometry(0.105, 0.36, 12)), hairM);
+    plume.position.set(0, -0.11, -0.14);
+    plume.rotation.x = -Math.PI * 0.76;
     pony.add(plume);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), hairM);
-    tip.scale.set(0.9, 1.4, 0.9);
-    tip.position.set(-0.04, -0.13, -0.15);
-    pony.add(tip);
     headG.add(pony);
-    parts.hairSway.push({ node: pony, axis: 'x', base: 0, amp: 0.18 });
+    parts.hairSway.push({ node: pony, axis: 'x', base: 0, amp: 0.24 });
   } else if (spec.hairStyle === 'bob') {
-    for (const side of [-1, 1]) {
-      const sideBob = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.11, 6, 10), hairM);
-      sideBob.position.set(side * 0.145 * hsx, 0.095, -0.015);
-      sideBob.rotation.z = side * -0.08;
-      headG.add(sideBob);
-    }
-    const backBob = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.155 * hsx, 0.17 * hsx, 0.16, 14, 1, false, Math.PI * 0.58, Math.PI * 0.84),
+    // Sophie: Thick rounded chin-length mushroom bob + oversized cute navy & white Alice bow headband!
+    const bobBell = new THREE.Mesh(
+      G('bob_bell', () => new THREE.CylinderGeometry(0.165 * hsx, 0.205 * hsx, 0.185, 18, 1, false, Math.PI * 0.54, Math.PI * 0.92)),
       hairM,
     );
-    backBob.position.set(0, 0.105, -0.025);
-    headG.add(backBob);
-    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.022, 0.018), navyM);
-    clip.position.set(-0.125 * hsx, 0.195, 0.105 * hsz);
-    clip.rotation.set(0.15, -0.5, 0.35);
-    headG.add(clip);
+    bobBell.position.set(0, 0.095, -0.02);
+    headG.add(bobBell);
+    for (const side of [-1, 1]) {
+      const sideBob = new THREE.Mesh(G('bob_side', () => new THREE.CapsuleGeometry(0.064, 0.115, 6, 10)), hairM);
+      sideBob.position.set(side * 0.152 * hsx, 0.092, -0.01);
+      sideBob.rotation.z = side * -0.14;
+      headG.add(sideBob);
+    }
+    const band = new THREE.Mesh(G('bob_band', () => new THREE.TorusGeometry(0.170 * hsx, 0.020, 8, 20, Math.PI * 1.15)), whiteM);
+    band.position.set(0, 0.162, 0.0);
+    band.rotation.z = -0.20;
+    headG.add(band);
+    // Big top-side navy ribbon bow visible from behind & front!
+    const bowG = new THREE.Group();
+    bowG.position.set(-0.11 * hsx, 0.265, -0.01);
+    bowG.rotation.z = 0.42;
+    for (const w of [-1, 1]) {
+      const wing = new THREE.Mesh(G('bob_wing', () => new THREE.BoxGeometry(0.068, 0.042, 0.028)), navyM);
+      wing.position.x = w * 0.036;
+      wing.rotation.z = w * -0.18;
+      bowG.add(wing);
+    }
+    bowG.add(new THREE.Mesh(G('bob_knot', () => new THREE.SphereGeometry(0.022, 8, 8)), whiteM));
+    headG.add(bowG);
   } else if (spec.hairStyle === 'braids') {
+    // Charlotte: Thick twin 6-bead braided pigtails hanging clearly down her back/shoulders + round glasses!
     for (const side of [-1, 1]) {
       const braid = new THREE.Group();
-      braid.position.set(side * 0.148 * hsx, 0.09, 0.02);
-      for (let b = 0; b < 4; b++) {
-        const bead = new THREE.Mesh(new THREE.SphereGeometry(0.042 - b * 0.004, 8, 8), hairM);
-        bead.scale.set(1.05, 0.88, 0.95);
-        bead.position.set(side * b * 0.006, -b * 0.052, b * 0.012);
+      braid.position.set(side * 0.155 * hsx, 0.095, -0.055);
+      for (let b = 0; b < 6; b++) {
+        const bead = new THREE.Mesh(G(`br_bead:${b}`, () => new THREE.SphereGeometry(0.054 - b * 0.004, 10, 8)), hairM);
+        bead.scale.set(1.12, 0.88, 1.05);
+        bead.position.set(side * (0.01 + b * 0.006), -b * 0.056, -b * 0.006);
         braid.add(bead);
       }
-      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), navyM);
-      tie.scale.set(1.4, 0.7, 1.0);
-      tie.position.set(side * 0.018, -0.18, 0.038);
+      const bow = new THREE.Mesh(G('br_bow', () => new THREE.BoxGeometry(0.075, 0.032, 0.030)), whiteM);
+      bow.position.set(side * 0.042, -0.29, -0.035);
+      braid.add(bow);
+      const tie = new THREE.Mesh(G('br_tie', () => new THREE.SphereGeometry(0.028, 8, 8)), navyM);
+      tie.position.set(side * 0.042, -0.29, -0.035);
       braid.add(tie);
       headG.add(braid);
       parts.pigtails.push(braid);
     }
   } else if (spec.hairStyle === 'long') {
-    const longBack = new THREE.Mesh(new THREE.BoxGeometry(0.31 * hsx, 0.34, 0.11), hairM);
-    longBack.position.set(0, 0.02, -0.095);
-    longBack.rotation.x = 0.08;
-    headG.add(longBack);
+    // Athena: Silky waist-length straight black hair cascading all the way down her back (0.50m!) + white pearl headband!
+    const longCape = new THREE.Mesh(
+      G('lg_cape', () => new THREE.CylinderGeometry(0.158 * hsx, 0.215 * hsx, 0.50, 14, 1, false, Math.PI * 0.60, Math.PI * 0.80)),
+      hairM,
+    );
+    longCape.position.set(0, -0.08, -0.035);
+    longCape.rotation.x = 0.07;
+    headG.add(longCape);
+    const longCore = new THREE.Mesh(G('lg_core', () => new THREE.BoxGeometry(0.32 * hsx, 0.48, 0.09)), hairM);
+    longCore.position.set(0, -0.08, -0.105);
+    longCore.rotation.x = 0.07;
+    headG.add(longCore);
     for (const side of [-1, 1]) {
-      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.22, 5, 8), hairM);
-      lock.position.set(side * 0.142 * hsx, 0.04, -0.02);
+      const lock = new THREE.Mesh(G('lg_lock', () => new THREE.CapsuleGeometry(0.044, 0.28, 5, 8)), hairM);
+      lock.position.set(side * 0.145 * hsx, 0.0, 0.01);
       headG.add(lock);
     }
-    const band = new THREE.Mesh(
-      new THREE.TorusGeometry(0.164 * hsx, 0.018, 8, 20, Math.PI * 1.15),
-      navyM,
+    const pearlBand = new THREE.Mesh(
+      G('lg_band', () => new THREE.TorusGeometry(0.168 * hsx, 0.022, 8, 20, Math.PI * 1.18)),
+      whiteM,
     );
-    band.position.set(0, 0.165, 0.005);
-    band.rotation.z = -0.22;
-    band.rotation.x = -0.18;
-    headG.add(band);
-    parts.hairSway.push({ node: longBack, axis: 'x', base: 0.08, amp: 0.08 });
+    pearlBand.position.set(0, 0.168, 0.0);
+    pearlBand.rotation.z = -0.20;
+    headG.add(pearlBand);
+    parts.hairSway.push({ node: longCore, axis: 'x', base: 0.07, amp: 0.09 });
   }
 
   if (spec.glasses) {
-    const glassRimM = new THREE.MeshStandardMaterial({ color: COL.glasses, metalness: 0.5, roughness: 0.3 });
+    const glassRimM = mat(COL.glasses);
     const faceZ = 0.156 * hsz;
     for (const side of [-1, 1]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.005, 6, 18), glassRimM);
+      const rim = new THREE.Mesh(G('gl_rim', () => new THREE.TorusGeometry(0.042, 0.005, 6, 18)), glassRimM);
       rim.position.set(side * 0.062 * hsx, 0.128, faceZ);
       headG.add(rim);
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.005, 0.005), glassRimM);
+    const bridge = new THREE.Mesh(G('gl_br', () => new THREE.BoxGeometry(0.036, 0.005, 0.005)), glassRimM);
     bridge.position.set(0, 0.132, faceZ);
     headG.add(bridge);
   }
 
   parts.eyes = [];
   const eyeZ = 0.138 * hsz;
+  const sparkM = mat(0xffffff);
+  const blushM = new THREE.MeshBasicMaterial({ color: COL.blush, transparent: true, opacity: 0.58 });
   for (const side of [-1, 1]) {
     const ex = side * 0.056 * hsx;
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), mat(0xfffdf8));
+    const white = new THREE.Mesh(G('eye_w', () => new THREE.SphereGeometry(0.03, 8, 8)), mat(0xfffdf8));
     white.position.set(ex, 0.128, eyeZ);
     white.scale.set(1, 1.25, 0.55);
     headG.add(white);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), mat(COL.eye));
+    const eye = new THREE.Mesh(G('eye_p', () => new THREE.SphereGeometry(0.018, 8, 8)), mat(COL.eye));
     eye.position.set(ex, 0.126, eyeZ + 0.014);
     eye.scale.set(1, 1.15, 0.55);
     headG.add(eye);
     parts.eyes.push(white, eye);
-    const spark = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const spark = new THREE.Mesh(G('eye_sp', () => new THREE.SphereGeometry(0.009, 6, 6)), sparkM);
     spark.position.set(ex - side * 0.006, 0.138, eyeZ + 0.024);
     headG.add(spark);
-    const blush = new THREE.Mesh(new THREE.CircleGeometry(0.024 * hsx, 8),
-      new THREE.MeshBasicMaterial({ color: COL.blush, transparent: true, opacity: 0.58 }));
+    const blush = new THREE.Mesh(G(`blush:${spec.id}`, () => new THREE.CircleGeometry(0.024 * hsx, 8)), blushM);
     blush.position.set(side * 0.094 * hsx, 0.088, eyeZ - 0.002);
     blush.rotation.y = side * 0.45;
     headG.add(blush);
   }
 
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.028 * hsx, 0.007, 6, 10, Math.PI), mat(COL.mouth));
+  const mouth = new THREE.Mesh(G(`mouth:${spec.id}`, () => new THREE.TorusGeometry(0.028 * hsx, 0.007, 6, 10, Math.PI)), mat(COL.mouth));
   mouth.position.set(0, 0.082, 0.148 * hsz);
   mouth.rotation.x = Math.PI;
   headG.add(mouth);
@@ -513,17 +556,18 @@ export function createGirl(variantId = 'classic') {
   parts.arms = [];
   const shoulderX = rTop + 0.028 * spec.limbThick;
   const shoulderY = neckY - 0.02;
+  const armLen = 0.20 * (0.85 + spec.heightScale * 0.15);
   for (const side of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(side * shoulderX, shoulderY, 0);
 
     // Tailored loose flared short sleeve (cone-cylinder, NOT a round puff ball!)
-    const sleeveCap = new THREE.Mesh(new THREE.SphereGeometry(0.048 * spec.limbThick, 10, 8), whiteM);
+    const sleeveCap = new THREE.Mesh(G(`sl_cap:${spec.id}`, () => new THREE.SphereGeometry(0.048 * spec.limbThick, 10, 8)), whiteM);
     sleeveCap.position.y = -0.015;
     arm.add(sleeveCap);
 
     const sleeveCone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045 * spec.limbThick, 0.072 * spec.limbThick, 0.135, 12),
+      G(`sl_cone:${spec.id}`, () => new THREE.CylinderGeometry(0.045 * spec.limbThick, 0.072 * spec.limbThick, 0.135, 12)),
       whiteM,
     );
     sleeveCone.position.y = -0.078;
@@ -532,22 +576,20 @@ export function createGirl(variantId = 'classic') {
 
     // Crisp dark navy-blue trim band right at the sleeve opening
     const cuff = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068 * spec.limbThick, 0.074 * spec.limbThick, 0.026, 12),
+      G(`sl_cuff:${spec.id}`, () => new THREE.CylinderGeometry(0.068 * spec.limbThick, 0.074 * spec.limbThick, 0.026, 12)),
       navyM,
     );
     cuff.position.y = -0.136;
     arm.add(cuff);
 
-    const armLen = 0.20 * (0.85 + spec.heightScale * 0.15);
     const forearm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.034 * spec.limbThick, 0.030 * spec.limbThick, armLen, 8),
+      G(`forearm:${spec.id}`, () => new THREE.CylinderGeometry(0.034 * spec.limbThick, 0.030 * spec.limbThick, armLen, 8)),
       skinM,
     );
     forearm.position.y = -0.14 - armLen * 0.5;
-    forearm.castShadow = true;
     arm.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038 * spec.limbThick, 8, 8), skinM);
+    const hand = new THREE.Mesh(G(`hand:${spec.id}`, () => new THREE.SphereGeometry(0.038 * spec.limbThick, 8, 8)), skinM);
     hand.position.y = -0.14 - armLen - 0.012;
     arm.add(hand);
 
@@ -558,21 +600,22 @@ export function createGirl(variantId = 'classic') {
   // ---------------- legs: skin + ribbed white ankle socks + black Mary Jane strap shoes ----------------
   parts.legs = [];
   const hipX = 0.085 * Math.max(0.92, spec.torsoRadius * 0.94);
+  const sockH = 0.14;
+  const shoeY = -spec.legLen - sockH - 0.02;
   for (const side of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(side * hipX, 0.06, 0);
 
     const thigh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.046 * spec.limbThick, 0.039 * spec.limbThick, spec.legLen, 8),
+      G(`thigh:${spec.id}`, () => new THREE.CylinderGeometry(0.046 * spec.limbThick, 0.039 * spec.limbThick, spec.legLen, 8)),
       skinM,
     );
     thigh.position.y = -spec.legLen * 0.5;
     thigh.castShadow = true;
     leg.add(thigh);
 
-    const sockH = 0.14;
     const sock = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042 * spec.limbThick, 0.045 * spec.limbThick, sockH, 10),
+      G(`sock:${spec.id}`, () => new THREE.CylinderGeometry(0.042 * spec.limbThick, 0.045 * spec.limbThick, sockH, 10)),
       mat(COL.sock),
     );
     sock.position.y = -spec.legLen - sockH * 0.45;
@@ -580,32 +623,30 @@ export function createGirl(variantId = 'classic') {
 
     // Subtle ruffled/ribbed ankle sock cuff (just like the photo!)
     const sockRuffle = new THREE.Mesh(
-      new THREE.TorusGeometry(0.044 * spec.limbThick, 0.008, 6, 12),
+      G(`ruffle:${spec.id}`, () => new THREE.TorusGeometry(0.044 * spec.limbThick, 0.008, 6, 12)),
       mat(COL.sock),
     );
     sockRuffle.rotation.x = Math.PI / 2;
     sockRuffle.position.y = -spec.legLen + 0.005;
     leg.add(sockRuffle);
 
-    const shoeY = -spec.legLen - sockH - 0.02;
     const shoe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.088 * spec.limbThick, 0.056, 0.165),
+      G(`shoe:${spec.id}`, () => new THREE.BoxGeometry(0.088 * spec.limbThick, 0.056, 0.165)),
       shoeM,
     );
     shoe.position.set(0, shoeY, 0.026);
-    shoe.castShadow = true;
     leg.add(shoe);
 
     // White sock instep visible inside the Mary Jane cutout + black strap across instep!
     const instepSock = new THREE.Mesh(
-      new THREE.BoxGeometry(0.062 * spec.limbThick, 0.016, 0.065),
+      G(`instep:${spec.id}`, () => new THREE.BoxGeometry(0.062 * spec.limbThick, 0.016, 0.065)),
       mat(COL.sock),
     );
     instepSock.position.set(0, shoeY + 0.024, 0.015);
     leg.add(instepSock);
 
     const strap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.092 * spec.limbThick, 0.014, 0.022),
+      G(`strap:${spec.id}`, () => new THREE.BoxGeometry(0.092 * spec.limbThick, 0.014, 0.022)),
       shoeM,
     );
     strap.position.set(0, shoeY + 0.03, 0.015);
@@ -638,8 +679,8 @@ export function animateGirl(girl, dt, speed) {
   p.arms[1].rotation.z = -0.11 - Math.sin(t * 0.5) * 0.03;
 
   const baseY = p.baseBodyY ?? 0.62;
-  p.body.position.y = baseY + Math.abs(Math.sin(t)) * 0.045 * speed
-    + Math.sin(t * 0.45) * 0.008 * (1 - speed);
+  // Subtle natural step without vertical seasick bounce!
+  p.body.position.y = baseY + Math.abs(Math.sin(t)) * 0.018 * speed;
   p.skirt.rotation.y = Math.sin(t * 0.9) * 0.06 * speed;
   p.skirt.scale.x = p.skirt.scale.z = 1 + Math.abs(Math.sin(t)) * 0.05 * speed;
 

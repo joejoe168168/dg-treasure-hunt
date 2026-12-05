@@ -162,6 +162,19 @@ boostRing.position.y = 0.17;
 boostRing.visible = false;
 girl.add(boostRing);
 
+function refreshHudIdentity() {
+  const hudNameEl = $('hud-name');
+  if (!hudNameEl) return;
+  const spec = getCharacterVariant(state.characterVariant);
+  const zhShort = spec.zh.split(' · ')[0];
+  const diffEmoji = DIFFICULTIES[state.difficulty]?.emoji || '⭐';
+  const customName = normalizePlayerName(state.playerName || '');
+  const matchesDefault = CHARACTER_VARIANTS.some(v => v.name.toLowerCase() === customName.toLowerCase());
+  hudNameEl.textContent = customName && !matchesDefault
+    ? `👧 ${spec.name} (${zhShort}) · ${customName} ${diffEmoji}`
+    : `👧 ${spec.name} ${zhShort} ${diffEmoji}`;
+}
+
 /**
  * Swap the player's 3D DGJS schoolgirl shape/hair live without breaking
  * object references (window.__dg.girl / InteractionSystem.player).
@@ -190,42 +203,46 @@ function applyCharacterVariant(variantId, announce = false) {
   });
   const charSelect = $('character-setting');
   if (charSelect) charSelect.value = spec.id;
+  if (nameInput && !nameInput.value) nameInput.placeholder = `e.g. ${spec.name}`;
+  refreshHudIdentity();
 
   if (announce) toast(`👧 已切換角色：${spec.name} (${spec.zh})`);
 }
 
+const CAM_PRESETS = [
+  { id: 'street', label: '🎥 街景', y: GAME_CONFIG.cameraOffset.y, z: GAME_CONFIG.cameraOffset.z, lookY: 3.6, desc: '🎥 街景視角：清楚欣賞香港建築與霓虹招牌！' },
+  { id: 'wide',   label: '🎥 全景', y: 8.8, z: -19.0, lookY: 5.0, desc: '🎥 廣角全景：一眼睇晒整條街道同摩天大廈！' },
+  { id: 'bird',   label: '🎥 高空', y: 15.0, z: -16.5, lookY: 2.4, desc: '🎥 高空鳥瞰：俯瞰十字路口與寶箱位置！' },
+];
 const CAM_OFFSET = new THREE.Vector3(
   GAME_CONFIG.cameraOffset.x, GAME_CONFIG.cameraOffset.y, GAME_CONFIG.cameraOffset.z);
-const cameraOrbit = { yaw: 0, pitch: 0, dragging: false, x: 0, y: 0 };
+const cameraOrbit = { yaw: 0, pitch: 0, zoom: 1.0, modeIdx: 0, dragging: false, x: 0, y: 0, manualUntil: 0 };
 camera.position.copy(girl.position).add(CAM_OFFSET);
-camera.lookAt(girl.position);
+camera.lookAt(girl.position.x, girl.position.y + CAM_PRESETS[0].lookY, girl.position.z);
 
-// ---------------- Treasure Chests (24 Total: 16 Classic + 8 Expanded HK) ----------------
+// ---------------- Treasure Chests (28 Total — Shared Geometries & Materials!) ----------------
+const CHEST_WOOD_M = new THREE.MeshToonMaterial({ color: 0x9c5a24 });
+const CHEST_GOLD_M = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness: 0.72, roughness: 0.28 });
+const CHEST_BASE_G = new THREE.BoxGeometry(1.1, 0.65, 0.75);
+const CHEST_LID_G  = new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10, 1, false, 0, Math.PI);
+const CHEST_LOCK_G = new THREE.BoxGeometry(1.14, 0.12, 0.79);
+const CHEST_BEACON_G = new THREE.CylinderGeometry(0.5, 0.9, 14, 12, 1, true);
 function makeChest() {
   const g = new THREE.Group();
-  const woodM = new THREE.MeshToonMaterial({ color: 0x9c5a24 });
-  const goldM = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness: 0.72, roughness: 0.28 });
-
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.75), woodM);
+  const base = new THREE.Mesh(CHEST_BASE_G, CHEST_WOOD_M);
   base.position.y = 0.33;
   base.castShadow = true;
   g.add(base);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10, 1, false, 0, Math.PI), woodM);
+  const lid = new THREE.Mesh(CHEST_LID_G, CHEST_WOOD_M);
   lid.rotation.z = Math.PI / 2;
   lid.position.y = 0.66;
-  lid.castShadow = true;
   g.add(lid);
-  for (const y of [0.2, 0.5]) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.09, 0.79), goldM);
-    band.position.y = y;
-    g.add(band);
-  }
-  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.1), goldM);
-  lock.position.set(0, 0.55, 0.4);
-  g.add(lock);
+  const band = new THREE.Mesh(CHEST_LOCK_G, CHEST_GOLD_M);
+  band.position.y = 0.48;
+  g.add(band);
 
   const beacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.9, 14, 12, 1, true),
+    CHEST_BEACON_G,
     new THREE.MeshBasicMaterial({
       color: 0xffd35c, transparent: true, opacity: 0.16,
       side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -278,6 +295,9 @@ function checkLandmarkVisits() {
 const coinM = new THREE.MeshStandardMaterial({ color: 0xffd35c, metalness: 0.8, roughness: 0.25 });
 const coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14);
 const coins = [];
+let coinInstMesh = null;
+const _coinDummy = new THREE.Object3D();
+const _coinZeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
 {
   const spots = [];
   for (const r of ROADS) {
@@ -297,15 +317,22 @@ const coins = [];
       GIFT_SPOTS.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 3.2) ||
       FOOD_STALLS.some(f => Math.hypot(f.x - x, f.z - z) < 3.2);
     if (nearSpecial) continue;
-    const coin = new THREE.Mesh(coinGeo, coinM);
+    const coin = new THREE.Object3D();
     coin.rotation.x = Math.PI / 2;
     coin.position.set(x, 1, z);
     coin.userData.baseX = x;
     coin.userData.baseZ = z;
     coin.userData.taken = false;
-    scene.add(coin);
     coins.push(coin);
   }
+  coinInstMesh = new THREE.InstancedMesh(coinGeo, coinM, coins.length);
+  coins.forEach((c, idx) => {
+    _coinDummy.position.copy(c.position);
+    _coinDummy.rotation.copy(c.rotation);
+    _coinDummy.updateMatrix();
+    coinInstMesh.setMatrixAt(idx, _coinDummy.matrix);
+  });
+  scene.add(coinInstMesh);
 }
 
 function starGeometry() {
@@ -334,19 +361,16 @@ const stars = STAR_SPOTS.map(([x, z]) => {
   return star;
 });
 
+const GIFT_BOX_G = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+const GIFT_RIB_G = new THREE.BoxGeometry(0.86, 0.86, 0.22);
+const GIFT_MATS = [[0xff8fb6, 0xffffff], [0x7db8ff, 0xffd35c], [0x9be89b, 0xff8fb6]].map(
+  ([bc, rc]) => [new THREE.MeshToonMaterial({ color: bc }), new THREE.MeshToonMaterial({ color: rc })],
+);
 function makeGift(i) {
   const g = new THREE.Group();
-  const cols = [[0xff8fb6, 0xffffff], [0x7db8ff, 0xffd35c], [0x9be89b, 0xff8fb6]];
-  const [boxC, ribC] = cols[i % 3];
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshToonMaterial({ color: boxC }));
-  g.add(box);
-  const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.16), new THREE.MeshToonMaterial({ color: ribC }));
-  const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.86, 0.86), new THREE.MeshToonMaterial({ color: ribC }));
-  g.add(rib1, rib2);
-  const bow = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshToonMaterial({ color: ribC }));
-  bow.scale.set(1.4, 0.7, 1);
-  bow.position.y = 0.5;
-  g.add(bow);
+  const [boxM, ribM] = GIFT_MATS[i % 3];
+  g.add(new THREE.Mesh(GIFT_BOX_G, boxM));
+  g.add(new THREE.Mesh(GIFT_RIB_G, ribM));
   return g;
 }
 const gifts = GIFT_SPOTS.map(([x, z], i) => {
@@ -464,35 +488,75 @@ luckyCat.rotation.y = -Math.PI / 2.3;
 scene.add(luckyCat);
 let catRubbed = false;
 
-// ---------------- 5-Station MTR Tsuen Wan Line & Star Ferry Crossing ----------------
+// ---------------- 5-Station MTR Chooser & Star Ferry Harbour Crossing ----------------
 const MTR_STATIONS = [
-  { x: 12, z: -68,  spawnX: 5,   spawnZ: -68,  name: '佐敦 Jordan' },
-  { x: 12, z: 42,   spawnX: 5,   spawnZ: 42,   name: '尖沙咀 TST' },
-  { x: -8, z: 254,  spawnX: -15, spawnZ: 254,  name: '中環 Central' },
-  { x: 12, z: -140, spawnX: 5,   spawnZ: -140, name: '油麻地 Yau Ma Tei' },
-  { x: 12, z: -202, spawnX: 5,   spawnZ: -202, name: '旺角 Mong Kok' },
+  { x: 12.8, z: -68,   spawnX: 9.6,   spawnZ: -68,   name: '佐敦 Jordan',          sub: '拔萃女小學 DGJS · 廟街夜市', isHarbour: false },
+  { x: 12.8, z: 42,    spawnX: 9.6,   spawnZ: 42,    name: '尖沙咀 Tsim Sha Tsui', sub: '鐘樓 · 星光大道 · 天星碼頭', isHarbour: false },
+  { x: -8.0, z: 256.5, spawnX: -14.2, spawnZ: 256.5, name: '中環 Central (香港島)', sub: '香港摩天輪 · IFC · 中銀大廈 · 叮叮電車', isHarbour: true },
+  { x: 12.8, z: -140,  spawnX: 9.6,   spawnZ: -140,  name: '油麻地 Yau Ma Tei',    sub: '舊油麻地警署 · 百年果欄 · 天后廟', isHarbour: false },
+  { x: 12.8, z: -202,  spawnX: 9.6,   spawnZ: -202,  name: '旺角 Mong Kok',        sub: '朗豪坊 · 女人街 · 波鞋街', isHarbour: false },
 ];
+const MTR_DISPLAY_ORDER = [4, 3, 0, 1, 2];
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText =
   'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:40;';
 document.body.appendChild(fadeEl);
 
 let mtrBusy = false;
-function rideMtr() {
-  if (mtrBusy || state.nearMtr == null) return;
+function rideMtrTo(destIdx) {
+  if (mtrBusy || destIdx == null || !MTR_STATIONS[destIdx]) return;
+  $('mtr-screen')?.classList.add('hidden');
+  refreshModalState();
   mtrBusy = true;
-  const destIdx = (state.nearMtr + 1) % MTR_STATIONS.length;
   const dest = MTR_STATIONS[destIdx];
   sfx.whoosh();
   fadeEl.style.opacity = '1';
   setTimeout(() => {
     girl.position.set(dest.spawnX, 0, dest.spawnZ);
+    state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
+    if (!settings.fixedCamera) {
+      cameraOrbit.yaw = dest.isHarbour ? 0 : (destIdx === 0 ? Math.PI * 0.5 : 0);
+    }
     camera.position.copy(girl.position).add(CAM_OFFSET);
     fadeEl.style.opacity = '0';
-    toast(`🚇 港鐵荃灣綫：${dest.name}站到喇！Mind the gap!`, 3200);
+    toast(`🚇 港鐵已抵達：${dest.name}站！Mind the gap!`, 3200);
     mtrBusy = false;
     earnStamp('mtr', '🎫 地鐵達人印章GET！(+20 分)', 20);
   }, 420);
+}
+
+function openMtrModal(fromIdx = state.nearMtr) {
+  if (mtrBusy || fromIdx == null) return;
+  const listEl = $('mtr-station-list');
+  const curEl = $('mtr-current-label');
+  if (!listEl || !$('mtr-screen')) {
+    rideMtrTo((fromIdx + 1) % MTR_STATIONS.length);
+    return;
+  }
+  const cur = MTR_STATIONS[fromIdx];
+  if (curEl && cur) curEl.textContent = `📍 現時車站：${cur.name}`;
+  listEl.replaceChildren(...MTR_DISPLAY_ORDER.map((idx) => {
+    const st = MTR_STATIONS[idx];
+    const isHere = idx === fromIdx;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mtr-dest-btn' + (st.isHarbour ? ' harbour' : '');
+    btn.dataset.mtrDest = String(idx);
+    btn.disabled = isHere;
+    btn.innerHTML =
+      `<span class="mtr-dot"></span>` +
+      `<span class="mtr-info"><b>${st.isHarbour ? '⛴️🚇 ' : '🚇 '}${st.name}</b><small>${st.sub}</small></span>` +
+      `<span class="mtr-tag">${isHere ? '目前所在' : (st.isHarbour ? '過海去港島 →' : '前往乘搭 →')}</span>`;
+    btn.addEventListener('click', () => rideMtrTo(idx));
+    return btn;
+  }));
+  setKeepsakeOpen('mtr', true);
+  sfx.click();
+}
+
+function rideMtr(destIdx = null) {
+  if (destIdx != null) rideMtrTo(destIdx);
+  else openMtrModal(state.nearMtr);
 }
 
 let ferryBusy = false;
@@ -504,6 +568,7 @@ function rideStarFerry(pierIdx = state.nearFerry) {
   sfx.whoosh();
   toast(`⛴️ 天星小輪啟航！橫渡維多利亞港前往${pier.destName}…`, 2600);
 
+  const goingToCentral = pier.destZ > 180;
   // Scenic harbour camera glide!
   if (!settings.reducedMotion && !window.__camLock) {
     state.ferryGlide = {
@@ -516,17 +581,21 @@ function rideStarFerry(pierIdx = state.nearFerry) {
     };
     setTimeout(() => {
       girl.position.set(pier.destX, 0, pier.destZ);
-      girl.rotation.y = pier.id === 'tst' ? 0 : Math.PI;
+      girl.rotation.y = goingToCentral ? 0 : Math.PI;
+      if (!settings.fixedCamera) cameraOrbit.yaw = goingToCentral ? 0 : Math.PI;
+      state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
       camera.position.copy(girl.position).add(CAM_OFFSET);
       state.ferryGlide = null;
       ferryBusy = false;
       earnStamp('ferry', '⛴️ 維港渡輪印章GET！成功搭天星小輪過海 (+30 分)', 30);
-      toast(`⚓ 已抵達${pier.destName}！Welcome ashore!`, 3200);
+      toast(`⚓ 已抵達${pier.destName}！快啲搵下香港島寶箱啦！`, 3400);
     }, 1360);
   } else {
     fadeEl.style.opacity = '1';
     setTimeout(() => {
       girl.position.set(pier.destX, 0, pier.destZ);
+      if (!settings.fixedCamera) cameraOrbit.yaw = goingToCentral ? 0 : Math.PI;
+      state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
       camera.position.copy(girl.position).add(CAM_OFFSET);
       fadeEl.style.opacity = '0';
       ferryBusy = false;
@@ -759,7 +828,7 @@ function updateQuestBanner() {
 }
 
 function refreshModalState() {
-  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'minigame-screen']
+  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'mtr-screen', 'minigame-screen']
     .some(id => !$(id)?.classList.contains('hidden'));
   modalOverlayOpen = anyOpen;
   if (modalOverlayOpen) {
@@ -771,7 +840,12 @@ function refreshModalState() {
 }
 
 function setKeepsakeOpen(which, open) {
-  const screens = { album: $('album-screen'), stamps: $('stamp-screen'), map: $('map-screen') };
+  const screens = {
+    album: $('album-screen'),
+    stamps: $('stamp-screen'),
+    map: $('map-screen'),
+    mtr: $('mtr-screen'),
+  };
   if (open) {
     Object.entries(screens).forEach(([k, el]) => el?.classList.toggle('hidden', k !== which));
     if (miniGames?.isOpen) miniGames.close();
@@ -1064,6 +1138,7 @@ function setPaused(paused) {
     setKeepsakeOpen('album', false);
     setKeepsakeOpen('stamps', false);
     setKeepsakeOpen('map', false);
+    setKeepsakeOpen('mtr', false);
     if (miniGames.isOpen) miniGames.close();
     if (paused) return;
   }
@@ -1090,13 +1165,42 @@ function renderMasterySummary() {
     return row;
   }));
 }
+function applyCameraPreset(idx, announce = false) {
+  const preset = CAM_PRESETS[idx % CAM_PRESETS.length];
+  cameraOrbit.modeIdx = idx % CAM_PRESETS.length;
+  CAM_OFFSET.set(0, preset.y, preset.z);
+  if ($('cam-mode-btn')) $('cam-mode-btn').textContent = preset.label;
+  if (announce) toast(preset.desc, 2600);
+}
+
 function resetCamera() {
   cameraOrbit.yaw = 0;
   cameraOrbit.pitch = 0;
+  cameraOrbit.zoom = 1.0;
+  cameraOrbit.manualUntil = 0;
+  const preset = CAM_PRESETS[cameraOrbit.modeIdx] || CAM_PRESETS[0];
+  CAM_OFFSET.set(0, preset.y, preset.z);
   camera.position.copy(girl.position).add(CAM_OFFSET);
-  camera.lookAt(girl.position.x, girl.position.y + 1.55, girl.position.z);
+  camera.lookAt(girl.position.x, girl.position.y + preset.lookY, girl.position.z);
   toast('🎥 鏡頭已重設 Camera reset');
 }
+
+$('cam-mode-btn')?.addEventListener('click', () => {
+  applyCameraPreset((cameraOrbit.modeIdx + 1) % CAM_PRESETS.length, true);
+  sfx.click();
+});
+$('cam-left-btn')?.addEventListener('click', () => {
+  if (settings.fixedCamera) return;
+  cameraOrbit.yaw += Math.PI / 4;
+  cameraOrbit.manualUntil = performance.now() + 4500;
+  sfx.click();
+});
+$('cam-right-btn')?.addEventListener('click', () => {
+  if (settings.fixedCamera) return;
+  cameraOrbit.yaw -= Math.PI / 4;
+  cameraOrbit.manualUntil = performance.now() + 4500;
+  sfx.click();
+});
 
 $('pause-btn').addEventListener('click', () => setPaused(true));
 $('resume-btn').addEventListener('click', () => setPaused(false));
@@ -1158,6 +1262,12 @@ $('minigame-open-btn')?.addEventListener('click', () => {
 $('album-close-btn').addEventListener('click', () => setKeepsakeOpen('album', false));
 $('stamp-close-btn').addEventListener('click', () => setKeepsakeOpen('stamps', false));
 $('map-close-btn')?.addEventListener('click', () => setKeepsakeOpen('map', false));
+$('mtr-close-btn')?.addEventListener('click', () => setKeepsakeOpen('mtr', false));
+$('map-ferry-btn')?.addEventListener('click', () => {
+  setKeepsakeOpen('map', false);
+  // Board from Kowloon to Central (0) if currently on Kowloon, or return from Central to TST (1)
+  rideStarFerry(girl.position.z < 173 ? 0 : 1);
+});
 
 // Full HK Map waypoint pinning & District Shuttles
 $('full-map-canvas')?.addEventListener('click', (e) => {
@@ -1218,6 +1328,7 @@ const input = new InputController({
       setKeepsakeOpen('album', false);
       setKeepsakeOpen('stamps', false);
       setKeepsakeOpen('map', false);
+      setKeepsakeOpen('mtr', false);
       if (miniGames.isOpen) miniGames.close();
       return;
     }
@@ -1276,9 +1387,9 @@ interactions.register(luckyCat, 'cat', luckyCat, {
 });
 MTR_STATIONS.forEach((station, i) => {
   const hitArea = new THREE.Mesh(
-    new THREE.BoxGeometry(5.2, 4.5, 4.6),
+    new THREE.BoxGeometry(6.4, 6.2, 5.8),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-  hitArea.position.set(station.x, 2.1, station.z);
+  hitArea.position.set(station.x, 3.0, station.z);
   scene.add(hitArea);
   interactions.register(hitArea, 'mtr', i, {
     distance: GAME_CONFIG.interactionDistance.mtr,
@@ -1322,9 +1433,25 @@ function activatePointerTarget(target) {
   return interactions.activate(target).status !== 'disabled';
 }
 
+const activeTouches = new Map();
+let lastPinchDist = 0;
 let canvasPress = null;
 canvas.addEventListener('contextmenu', event => event.preventDefault());
+canvas.addEventListener('wheel', event => {
+  if (state.phase !== 'play' || settings.fixedCamera) return;
+  event.preventDefault();
+  cameraOrbit.zoom = THREE.MathUtils.clamp(cameraOrbit.zoom + Math.sign(event.deltaY) * 0.08, 0.72, 1.55);
+}, { passive: false });
 canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') {
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouches.size === 2) {
+      const [a, b] = [...activeTouches.values()];
+      lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      canvasPress = null;
+      return;
+    }
+  }
   if (e.button === 2 && !settings.fixedCamera) {
     cameraOrbit.dragging = true; cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
     canvas.setPointerCapture(e.pointerId);
@@ -1333,6 +1460,8 @@ canvas.addEventListener('pointerdown', e => {
   canvasPress = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId, touchDragged: false };
 });
 canvas.addEventListener('pointerup', e => {
+  activeTouches.delete(e.pointerId);
+  if (activeTouches.size < 2) lastPinchDist = 0;
   if (e.button === 2) { cameraOrbit.dragging = false; return; }
   if (!canvasPress) return;
   const moved = Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y);
@@ -1341,16 +1470,31 @@ canvas.addEventListener('pointerup', e => {
   if (wasDrag) return;
   activatePointerTarget(pointerTarget(e.clientX, e.clientY));
 });
-canvas.addEventListener('pointercancel', () => {
+canvas.addEventListener('pointercancel', e => {
+  activeTouches.delete(e.pointerId);
+  lastPinchDist = 0;
   cameraOrbit.dragging = false;
   canvasPress = null;
 });
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+    activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeTouches.size === 2 && state.phase === 'play' && !settings.fixedCamera) {
+      const [a, b] = [...activeTouches.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (lastPinchDist > 10) {
+        cameraOrbit.zoom = THREE.MathUtils.clamp(cameraOrbit.zoom * (lastPinchDist / Math.max(10, dist)), 0.72, 1.55);
+      }
+      lastPinchDist = dist;
+      return;
+    }
+  }
   if (cameraOrbit.dragging && !settings.fixedCamera) {
     const scale = 0.004 * settings.cameraSensitivity;
     cameraOrbit.yaw -= (e.clientX - cameraOrbit.x) * scale;
     cameraOrbit.pitch += (e.clientY - cameraOrbit.y) * scale * (settings.invertCamera ? -1 : 1);
-    cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.55, 0.65);
+    cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.45, 0.65);
+    cameraOrbit.manualUntil = performance.now() + 4500;
     cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
     return;
   }
@@ -1362,7 +1506,8 @@ canvas.addEventListener('pointermove', e => {
       const scale = 0.0045 * settings.cameraSensitivity;
       cameraOrbit.yaw -= (e.clientX - canvasPress.lastX) * scale;
       cameraOrbit.pitch += (e.clientY - canvasPress.lastY) * scale * (settings.invertCamera ? -1 : 1);
-      cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.5, 0.6);
+      cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.45, 0.6);
+      cameraOrbit.manualUntil = performance.now() + 4500;
     }
     canvasPress.lastX = e.clientX;
     canvasPress.lastY = e.clientY;
@@ -1516,6 +1661,8 @@ hudView.bindHint(() => {
 function talkToNpc(npc) {
   advanceTutorial(2);
   sfx.click();
+  // Grant brief traffic safety shield whenever chatting with a classmate!
+  state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 4000);
   let msg = `💬 ${npc.fact}`;
   const hint = nearestUnopenedChestHint();
   if (hint) msg += ` 💡最近寶箱：${hint}`;
@@ -1771,11 +1918,19 @@ function resetRunToStart() {
       ch.userData.glow.color.set(0xffc83c);
     }
   });
-  coins.forEach(c => {
+  coins.forEach((c, idx) => {
     c.userData.taken = false;
+    c.userData._hiddenSynced = false;
     c.visible = true;
     c.position.set(c.userData.baseX, 1, c.userData.baseZ);
+    if (coinInstMesh) {
+      _coinDummy.position.copy(c.position);
+      _coinDummy.rotation.copy(c.rotation);
+      _coinDummy.updateMatrix();
+      coinInstMesh.setMatrixAt(idx, _coinDummy.matrix);
+    }
   });
+  if (coinInstMesh) coinInstMesh.instanceMatrix.needsUpdate = true;
   stars.forEach(s => {
     s.userData.taken = false;
     s.visible = true;
@@ -1795,8 +1950,10 @@ function resetRunToStart() {
 
   cameraOrbit.yaw = 0;
   cameraOrbit.pitch = 0;
+  cameraOrbit.zoom = 1.0;
+  cameraOrbit.manualUntil = 0;
   camera.position.copy(girl.position).add(CAM_OFFSET);
-  camera.lookAt(girl.position);
+  camera.lookAt(girl.position.x, girl.position.y + CAM_PRESETS[cameraOrbit.modeIdx].lookY, girl.position.z);
   renderBoard($('start-lb-list'), loadBoard());
 }
 
@@ -1885,8 +2042,7 @@ startBtn.addEventListener('click', () => {
   const session = configureSession(state, chests, state.sessionMode);
   startScreen.classList.add('hidden');
   hud.classList.remove('hidden');
-  const charSpec = getCharacterVariant(state.characterVariant);
-  $('hud-name').textContent = `⭐ ${state.playerName} (${charSpec.name}) ${DIFFICULTIES[state.difficulty].emoji}`;
+  refreshHudIdentity();
   state.phase = 'play';
   startSessionClock(state);
 
@@ -2025,22 +2181,109 @@ function notePlayerActivity() {
 }
 
 function cameraPositionIsBlocked(position) {
-  if (position.x < MAP.minX - 6 || position.x > MAP.maxX + 6 || position.z < MAP.minZ - 14 || position.z > MAP.maxZ + 14) return true;
+  if (position.x < MAP.minX - 18 || position.x > MAP.maxX + 18 || position.z < MAP.minZ - 22 || position.z > MAP.maxZ + 22) return true;
   return [...colliderIndex.queryPoint(position.x, position.z)].some(c =>
     !c.lowOnly && position.x > c.minX && position.x < c.maxX && position.z > c.minZ && position.z < c.maxZ);
 }
 
-// FIXED: Interpolate linearly from a saved origin vector instead of mutating `desired` in-place!
+// FIXED: Never pull camera closer than 8.2m horizontally (completely eliminates the "giant girl" bug!)
+// and combine with automatic see-through building occlusion fade!
 function resolveCameraObstruction(desired) {
-  if (!cameraPositionIsBlocked(desired)) return desired;
-  _camDesiredOrigin.copy(desired);
-  for (let step = 1; step <= 12; step++) {
-    desired.lerpVectors(_camDesiredOrigin, girl.position, step / 12);
-    desired.y = Math.max(desired.y, girl.position.y + 2.4);
-    if (!cameraPositionIsBlocked(desired)) break;
+  desired.x = THREE.MathUtils.clamp(desired.x, MAP.minX - 18, MAP.maxX + 18);
+  desired.z = THREE.MathUtils.clamp(desired.z, MAP.minZ - 20, MAP.maxZ + 20);
+  if (cameraPositionIsBlocked(desired)) {
+    desired.y += 2.6;
   }
+  const dx = desired.x - girl.position.x;
+  const dz = desired.z - girl.position.z;
+  const hDist = Math.hypot(dx, dz);
+  const minDist = 8.2;
+  if (hDist < minDist) {
+    if (hDist > 0.001) {
+      const s = minDist / hDist;
+      desired.x = girl.position.x + dx * s;
+      desired.z = girl.position.z + dz * s;
+    } else {
+      desired.z = girl.position.z - minDist;
+    }
+  }
+  desired.y = Math.max(desired.y, girl.position.y + 3.2);
   return desired;
 }
+
+// See-Through Building Occlusion: smoothly turns any building between camera & girl translucent!
+const fadedMatCache = new WeakMap();
+const fadedOccluders = new Set();
+function getTranslucentMaterial(mat) {
+  if (!mat) return mat;
+  if (Array.isArray(mat)) return mat.map(getTranslucentMaterial);
+  if (!fadedMatCache.has(mat)) {
+    const clone = mat.clone();
+    clone.transparent = true;
+    clone.opacity = 0.24;
+    clone.depthWrite = false;
+    fadedMatCache.set(mat, clone);
+  }
+  return fadedMatCache.get(mat);
+}
+function setGroupFaded(group, faded) {
+  group.traverse((node) => {
+    if (!node.isMesh) return;
+    if (faded) {
+      if (!node.userData._origMat) node.userData._origMat = node.material;
+      node.material = getTranslucentMaterial(node.userData._origMat);
+    } else if (node.userData._origMat) {
+      node.material = node.userData._origMat;
+      delete node.userData._origMat;
+    }
+  });
+}
+function segmentHitsRect(ax, az, bx, bz, minX, maxX, minZ, maxZ) {
+  let t0 = 0.05, t1 = 0.92;
+  const dx = bx - ax, dz = bz - az;
+  const clip = (p, q) => {
+    if (Math.abs(p) < 1e-6) return q >= 0;
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else       { if (r < t0) return false; if (r < t1) t1 = r; }
+    return true;
+  };
+  return clip(-dx, ax - minX) && clip(dx, maxX - ax) && clip(-dz, az - minZ) && clip(dz, maxZ - az);
+}
+function setOccluderFaded(occ, faded) {
+  if (occ.lot?.setOccluded) {
+    occ.lot.setOccluded(faded);
+  } else if (occ.group) {
+    setGroupFaded(occ.group, faded);
+  }
+}
+function updateBuildingOcclusion() {
+  const occluders = world.occluders;
+  if (!occluders?.length) return;
+  const ax = camera.position.x, az = camera.position.z;
+  const bx = girl.position.x, bz = girl.position.z;
+  const nextFaded = new Set();
+  if (state.phase !== 'start' && !window.__camLock) {
+    for (let i = 0; i < occluders.length; i++) {
+      const occ = occluders[i];
+      if (segmentHitsRect(ax, az, bx, bz, occ.minX, occ.maxX, occ.minZ, occ.maxZ)) {
+        nextFaded.add(occ);
+        if (!fadedOccluders.has(occ)) setOccluderFaded(occ, true);
+      }
+    }
+  }
+  for (const occ of fadedOccluders) {
+    if (!nextFaded.has(occ)) setOccluderFaded(occ, false);
+  }
+  fadedOccluders.clear();
+  for (const occ of nextFaded) fadedOccluders.add(occ);
+}
+
+let wasMovingInput = false;
+let continuousMoveSec = 0;
+let moveRefYaw = 0;
+let lastInputX = 0;
+let lastInputZ = 0;
 
 let loopArmed = false;
 let skipNextFrame = false;
@@ -2079,13 +2322,33 @@ function loop() {
       if (ch.userData.glow.isPointLight) ch.userData.glow.intensity = 7 + Math.sin(t * 4 + ch.userData.index) * 2.5;
     }
   }
-  if (simulationActive) {
+  if (coinInstMesh && simulationActive) {
     const gx = girl.position.x, gz = girl.position.z;
-    for (const coin of coins) {
-      if (coin.userData.taken) continue;
-      if (Math.abs(coin.position.x - gx) > 36 || Math.abs(coin.position.z - gz) > 36) continue;
-      coin.rotation.z += dt * 3;
+    let dirty = false;
+    for (let i = 0; i < coins.length; i++) {
+      const coin = coins[i];
+      if (coin.userData.taken || !coin.visible) {
+        if (!coin.userData._hiddenSynced) {
+          coinInstMesh.setMatrixAt(i, _coinZeroMat);
+          coin.userData._hiddenSynced = true;
+          dirty = true;
+        }
+        continue;
+      }
+      if (coin.userData._hiddenSynced) {
+        coin.userData._hiddenSynced = false;
+        dirty = true;
+      }
+      if (Math.abs(coin.position.x - gx) <= 32 && Math.abs(coin.position.z - gz) <= 32) {
+        coin.rotation.z += dt * 3;
+        _coinDummy.position.copy(coin.position);
+        _coinDummy.rotation.copy(coin.rotation);
+        _coinDummy.updateMatrix();
+        coinInstMesh.setMatrixAt(i, _coinDummy.matrix);
+        dirty = true;
+      }
     }
+    if (dirty) coinInstMesh.instanceMatrix.needsUpdate = true;
   }
   for (const star of simulationActive ? stars : []) {
     if (star.userData.taken) continue;
@@ -2115,14 +2378,56 @@ function loop() {
 
     const len = Math.hypot(ix, iz);
     if (len > 0.15) {
+      const nix = ix / len, niz = iz / len;
+      const dirDot = nix * lastInputX + niz * lastInputZ;
+      if (!wasMovingInput) {
+        moveRefYaw = settings.fixedCamera ? 0 : cameraOrbit.yaw;
+        wasMovingInput = true;
+        continuousMoveSec = 0;
+      } else if (dirDot < 0.6) {
+        // Direction changed (e.g., W -> S or Left -> Right): reset auto-follow timer & refresh yaw!
+        continuousMoveSec = 0;
+        moveRefYaw = settings.fixedCamera ? 0 : cameraOrbit.yaw;
+      }
+      lastInputX = nix;
+      lastInputZ = niz;
+      continuousMoveSec += dt;
       notePlayerActivity();
       advanceTutorial(0);
       speedFactor = Math.min(1, len);
       const spd = SPEED * (boosted ? 1.65 : 1);
-      const moveX = (ix / Math.max(len, 1)) * spd * dt * speedFactor;
-      const moveZ = (iz / Math.max(len, 1)) * spd * dt * speedFactor;
+      const rawX = (ix / Math.max(len, 1)) * spd * dt * speedFactor;
+      const rawZ = (iz / Math.max(len, 1)) * spd * dt * speedFactor;
+      const cy = Math.cos(moveRefYaw), sy = Math.sin(moveRefYaw);
+      const moveX = rawX * cy + rawZ * sy;
+      const moveZ = -rawX * sy + rawZ * cy;
       tryMove(girl.position, moveX, moveZ);
       targetYaw = Math.atan2(moveX, moveZ);
+
+      // Smoothly swing camera behind the girl during sustained steady walks (>0.65s)
+      if (!settings.fixedCamera && !cameraOrbit.dragging && now > cameraOrbit.manualUntil && continuousMoveSec > 0.65) {
+        let camDiff = targetYaw - cameraOrbit.yaw;
+        while (camDiff > Math.PI) camDiff -= Math.PI * 2;
+        while (camDiff < -Math.PI) camDiff += Math.PI * 2;
+        if (Math.abs(camDiff) > 0.12) {
+          cameraOrbit.yaw += camDiff * Math.min(1, dt * 1.85);
+        }
+      }
+    } else {
+      wasMovingInput = false;
+      continuousMoveSec = 0;
+      lastInputX = 0;
+      lastInputZ = 0;
+      // Smart DGJS Campus framing: when standing outside 1 Jordan Road (x: 18..50, z: -90..-73),
+      // gently angle camera toward DGJS so the school campus is always easy to admire!
+      if (!settings.fixedCamera && !cameraOrbit.dragging && now > cameraOrbit.manualUntil &&
+          girl.position.x > 18 && girl.position.x < 50 && girl.position.z > -90 && girl.position.z < -73) {
+        const toDgjsYaw = Math.atan2(34 - girl.position.x, -96 - girl.position.z);
+        let dYaw = toDgjsYaw - cameraOrbit.yaw;
+        while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+        while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        if (Math.abs(dYaw) > 0.35) cameraOrbit.yaw += dYaw * Math.min(1, dt * 1.4);
+      }
     }
 
     let dy = targetYaw - girl.rotation.y;
@@ -2175,7 +2480,7 @@ function loop() {
     if (!nearChest && !nearBell && !ferryBusy) {
       for (let i = 0; i < FERRY_PIERS.length; i++) {
         const fp = FERRY_PIERS[i];
-        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < 6.8) { nearFerry = i; break; }
+        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < 7.8) { nearFerry = i; break; }
       }
     }
 
@@ -2216,8 +2521,7 @@ function loop() {
       else if (nearDog) setPrompt('<span class="key-cap">E</span> 摸吓小狗 Pet the puppy!');
       else if (nearCat) setPrompt('<span class="key-cap">E</span> 摸吓招財貓 Lucky cat!');
       else if (nearMtr != null) {
-        const nextSt = MTR_STATIONS[(nearMtr + 1) % MTR_STATIONS.length];
-        setPrompt(`<span class="key-cap">E</span> 🚇 搭港鐵去${nextSt.name} Ride MTR!`);
+        setPrompt(`<span class="key-cap">E</span> 🚇 選擇港鐵站（可過海去中環！）Choose MTR Station`);
       } else setPrompt(null);
 
       actionBtn.textContent =
@@ -2308,19 +2612,36 @@ function loop() {
       camera.position.lerp(camTarget, Math.min(1, dt * 4));
       camera.lookAt(chest.x, 1.2, chest.z);
     } else {
-      camOffset.copy(CAM_OFFSET);
+      const preset = CAM_PRESETS[cameraOrbit.modeIdx] || CAM_PRESETS[0];
+      camOffset.copy(CAM_OFFSET).multiplyScalar(cameraOrbit.zoom);
       if (!settings.fixedCamera) {
         camOffset.y += cameraOrbit.pitch * 8;
         camOffset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, cameraOrbit.yaw);
       }
       camTarget.copy(girl.position).add(camOffset);
       resolveCameraObstruction(camTarget);
-      camera.position.lerp(camTarget, settings.smoothCamera ? Math.min(1, dt * 5) : 1);
-      if (speedFactor > 0.2 && !settings.reducedMotion) {
-        camera.position.y += Math.sin(t * 11) * 0.08 * speedFactor;
+      const jumpDist = Math.hypot(camTarget.x - camera.position.x, camTarget.z - camera.position.z);
+      if (!settings.smoothCamera || jumpDist > 45) {
+        camera.position.copy(camTarget);
+      } else {
+        camera.position.lerp(camTarget, Math.min(1, dt * 6));
       }
-      camera.lookAt(girl.position.x, girl.position.y + 1.55, girl.position.z);
+      // Cylindrical safety guard: rendered camera NEVER slices closer than 8.2m horizontally to girl!
+      const cdx = camera.position.x - girl.position.x;
+      const cdz = camera.position.z - girl.position.z;
+      const chDist = Math.hypot(cdx, cdz);
+      if (chDist < 8.2) {
+        if (chDist > 0.001) {
+          camera.position.x = girl.position.x + cdx * (8.2 / chDist);
+          camera.position.z = girl.position.z + cdz * (8.2 / chDist);
+        } else {
+          camera.position.z = girl.position.z - 8.2;
+        }
+      }
+      // Steady horizon framing (zero vertical ferry-like camera bobbing!) so buildings & skyline are crystal clear!
+      camera.lookAt(girl.position.x, girl.position.y + preset.lookY, girl.position.z);
     }
+    updateBuildingOcclusion();
   }
 
   if (now - lastObjectiveUpdate >= GUIDANCE_UPDATE_INTERVAL) {
@@ -2389,8 +2710,8 @@ if (inspectViews[inspectKey]) {
 window.__dg = {
   girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, rendererPreset,
   coins, stars, gifts, foodStalls, npcs, dog, luckyCat, quiz, MTR_STATIONS, FERRY_PIERS,
-  doInteract, activatePointerTarget, checkPickups, rideMtr, rideStarFerry, showVictory, input, interactions,
-  cameraOrbit, settings, album, STAMP_DEFS, PHOTO_SPOTS, CHARACTER_VARIANTS,
+  doInteract, activatePointerTarget, checkPickups, rideMtr, rideMtrTo, openMtrModal, rideStarFerry, showVictory, input, interactions,
+  cameraOrbit, CAM_PRESETS, applyCameraPreset, settings, album, STAMP_DEFS, PHOTO_SPOTS, CHARACTER_VARIANTS,
   applyCharacterVariant, miniGames, multiplayer,
   get dogFollowing() { return dogFollowing; },
   get catRubbed() { return catRubbed; },

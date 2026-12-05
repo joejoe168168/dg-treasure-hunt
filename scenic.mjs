@@ -57,21 +57,70 @@ await pg.evaluate(async () => {
   const dg = window.__dg;
   dg.world.setTimeOfDay('morning');
   dg.girl.visible = false;
+  dg.chests.forEach(c => { c.visible = false; });
   dg.stars.forEach(s => { s.visible = false; });
   dg.coins.forEach(c => { c.visible = false; });
   const ids = ['classic', 'tall', 'petite', 'curvy', 'slender'];
-  ids.forEach((id, i) => {
+  window.__lineupGirls = ids.map((id, i) => {
     const g = createGirl(id);
     g.scale.setScalar(1.45 * (g.userData.baseScale || 1));
-    g.position.set(31.2 + i * 1.4, 0, -83.5);
-    g.rotation.y = 0; // face +Z toward camera at z = -78.8!
+    g.position.set(31.2 + i * 1.45, 0, -83.5);
+    g.rotation.y = 0.25; // slight 3/4 turn so hairstyles & uniform badges both shine!
     dg.scene.add(g);
+    return g;
   });
-  dg.camera.position.set(34, 1.85, -78.6);
-  dg.camera.lookAt(34, 1.32, -83.5);
+  dg.camera.position.set(34, 1.82, -78.6);
+  dg.camera.lookAt(34, 1.30, -83.5);
 });
 await new Promise(r => setTimeout(r, 600));
 await pg.screenshot({ path: artifactPath('shot-l-5-girls-3d.png') });
+
+// Rear-3/4 view of all 5 girls to verify gameplay back hairstyles!
+await pg.evaluate(() => {
+  window.__lineupGirls.forEach(g => { g.rotation.y = Math.PI - 0.35; });
+  window.__dg.camera.position.set(34, 1.95, -78.8);
+  window.__dg.camera.lookAt(34, 1.32, -83.5);
+});
+await new Promise(r => setTimeout(r, 500));
+await pg.screenshot({ path: artifactPath('shot-p-5-girls-back.png') });
+
+// Lineup of all 7 Blender 4.2 Hong Kong vehicles!
+await pg.evaluate(async () => {
+  window.__lineupGirls.forEach(g => { g.visible = false; });
+  const { loadHeroGlb } = await import('/js/landmarks.js');
+  const dg = window.__dg;
+  const GroupCtor = dg.girl.constructor;
+  const specs = [
+    ['assets/vehicles/hk-taxi.glb', -10.5],
+    ['assets/vehicles/private-car-white.glb', -7.2],
+    ['assets/vehicles/private-car-blue.glb', -3.9],
+    ['assets/vehicles/hk-minibus-red.glb', -0.4],
+    ['assets/vehicles/hk-minibus-green.glb', 3.2],
+    ['assets/vehicles/kmb-bus.glb', 7.2],
+    ['assets/vehicles/ding-ding-tram.glb', 11.2],
+  ];
+  for (const [url, ox] of specs) {
+    const grp = new GroupCtor();
+    grp.position.set(34 + ox, 0, -80);
+    grp.rotation.y = -0.52;
+    dg.scene.add(grp);
+    loadHeroGlb(url, grp, null);
+  }
+  dg.camera.position.set(34, 5.2, -68.5);
+  dg.camera.lookAt(34, 1.6, -80);
+});
+await new Promise(r => setTimeout(r, 900));
+await pg.screenshot({ path: artifactPath('shot-q-hk-vehicles.png') });
+
+// Interactive MTR Station Chooser screenshot!
+await pg.evaluate(() => {
+  window.__camLock = false;
+  document.getElementById('hud').style.display = '';
+  window.__dg.state.phase = 'play';
+  window.__dg.openMtrModal(0);
+});
+await new Promise(r => setTimeout(r, 400));
+await pg.screenshot({ path: artifactPath('shot-r-mtr-chooser.png') });
 
 await b.close();
 console.log('done');

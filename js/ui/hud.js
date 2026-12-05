@@ -196,15 +196,18 @@ export class GameHud {
     context.fillStyle = '#124a78';
     context.fillRect(0, centralShoreY, width, kowloonShoreY - centralShoreY);
 
-    // Dashed Star Ferry harbour crossing route
+    // Dashed Star Ferry harbour crossing routes +Pier Badges
     const [tstFx, tstFy] = this.mapPoint(-86, 118, width, height);
-    const [cenFx, cenFy] = this.mapPoint(-42, 222, width, height);
+    const [promFx, promFy] = this.mapPoint(-34, 122, width, height);
+    const [cenFx, cenFy] = this.mapPoint(-42, 224, width, height);
     context.save();
     context.setLineDash([4, 4]);
-    context.strokeStyle = 'rgba(138, 232, 255, 0.7)';
-    context.lineWidth = detailed ? 2.2 : 1.2;
+    context.strokeStyle = 'rgba(125, 255, 190, 0.82)';
+    context.lineWidth = detailed ? 2.4 : 1.3;
     context.beginPath();
     context.moveTo(tstFx, tstFy);
+    context.lineTo(cenFx, cenFy);
+    context.moveTo(promFx, promFy);
     context.lineTo(cenFx, cenFy);
     context.stroke();
     context.restore();
@@ -234,13 +237,13 @@ export class GameHud {
       context.fillRect(x - r / 2, y - r / 2, r, r);
     }
 
-    // District labels on full map
+    // District, Ferry & MTR labels on full map
     if (detailed) {
-      context.font = 'bold 13px "Microsoft JhengHei", "Segoe UI", sans-serif';
+      context.font = 'bold 12.5px "Microsoft JhengHei", "Segoe UI", sans-serif';
       context.textAlign = 'center';
       const labels = [
-        [0, 268, '🏙️ 中環 CENTRAL', '#8be9ff'],
-        [0, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
+        [0, 272, '🏙️ 中環 CENTRAL (HK ISLAND)', '#8be9ff'],
+        [10, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
         [-8, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
         [-68, -46, '🎭 西九 WEST KOWLOON', '#ffcf80'],
         [34, -95, '🏫 拔萃女小學 DGJS', '#ff9ec2'],
@@ -250,11 +253,26 @@ export class GameHud {
       ];
       for (const [lx, lz, text, col] of labels) {
         const [px, py] = this.mapPoint(lx, lz, width, height);
-        context.fillStyle = 'rgba(10,14,38,0.72)';
+        context.fillStyle = 'rgba(10,14,38,0.75)';
         const tw = context.measureText(text).width + 12;
         context.fillRect(px - tw / 2, py - 9, tw, 18);
         context.fillStyle = col;
         context.fillText(text, px, py + 4);
+      }
+      // Highlight Star Ferry piers & Central MTR on full map
+      context.font = 'bold 11px "Microsoft JhengHei", sans-serif';
+      for (const [fx, fz, tag, bg] of [
+        [-86, 112, '⛴️天星', '#15734d'],
+        [-34, 122, '⛴️渡輪', '#15734d'],
+        [-42, 228, '⛴️中環碼頭', '#15734d'],
+        [-8, 256, '🚇中環站', '#b92b3d'],
+      ]) {
+        const [px, py] = this.mapPoint(fx, fz, width, height);
+        const tw = context.measureText(tag).width + 8;
+        context.fillStyle = bg;
+        context.fillRect(px - tw / 2, py - 7, tw, 14);
+        context.fillStyle = '#ffffff';
+        context.fillText(tag, px, py + 4);
       }
     }
 

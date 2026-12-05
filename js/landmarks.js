@@ -67,6 +67,32 @@ export function signTexture(text, color = '#ffffff', bg = '#10142e', fontSize = 
 const SIGN_FRAME_MAT = new THREE.MeshStandardMaterial({ color: 0x1c2233, roughness: 0.55, metalness: 0.45 });
 const SIGN_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
 const SIGN_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
+// Single merged two-sided sign face geometry (cuts 45+ draw calls across Hong Kong!)
+const SIGN_DUAL_GEO = (() => {
+  const f = new THREE.PlaneGeometry(1, 1);
+  f.translate(0, 0, 0.165);
+  const b = new THREE.PlaneGeometry(1, 1);
+  b.rotateY(Math.PI);
+  b.translate(0, 0, -0.165);
+  const pos = new Float32Array(f.attributes.position.count * 3 * 2);
+  pos.set(f.attributes.position.array, 0);
+  pos.set(b.attributes.position.array, f.attributes.position.array.length);
+  const nrm = new Float32Array(f.attributes.normal.count * 3 * 2);
+  nrm.set(f.attributes.normal.array, 0);
+  nrm.set(b.attributes.normal.array, f.attributes.normal.array.length);
+  const uv = new Float32Array(f.attributes.uv.count * 2 * 2);
+  uv.set(f.attributes.uv.array, 0);
+  uv.set(b.attributes.uv.array, f.attributes.uv.array.length);
+  const idx = new Uint16Array(f.index.count * 2);
+  idx.set(f.index.array, 0);
+  for (let i = 0; i < b.index.count; i++) idx[f.index.count + i] = b.index.array[i] + f.attributes.position.count;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+})();
 
 /**
  * Proper 3D two-sided architectural signboard — NEVER mirrors text from behind
@@ -88,16 +114,9 @@ export function addSign(scene, text, x, y, z, w, color, ry = 0, bg = '#10142e', 
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  const front = new THREE.Mesh(SIGN_PLANE_GEO, faceMat);
-  front.scale.set(w, h, 1);
-  front.position.z = depth * 0.5 + 0.025;
-  group.add(front);
-
-  const back = new THREE.Mesh(SIGN_PLANE_GEO, faceMat);
-  back.scale.set(w, h, 1);
-  back.rotation.y = Math.PI;
-  back.position.z = -(depth * 0.5 + 0.025);
-  group.add(back);
+  const faces = new THREE.Mesh(SIGN_DUAL_GEO, faceMat);
+  faces.scale.set(w, h, 1);
+  group.add(faces);
 
   group.position.set(x, y, z);
   group.rotation.y = ry;
@@ -222,37 +241,47 @@ function portholeMaterial() {
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.50, metalness: 0.25 });
 }
 
-// Cached GLB loader so shared landmarks (e.g., Star Ferry Pier) parse once and clone cleanly
-const GLB_VERSION = 'v=2.2';
+// Cached GLB loader so shared landmarks, vehicles & modular HK buildings parse once and clone cleanly
+const GLB_VERSION = 'v=2.3';
 const glbCache = new Map();
-function loadHeroGlb(url, parent, fallbackGroup = null) {
+export function loadGlbTemplate(url) {
   const versionedUrl = url.includes('?') ? `${url}&${GLB_VERSION}` : `${url}?${GLB_VERSION}`;
   if (!glbCache.has(versionedUrl)) {
     glbCache.set(versionedUrl, new Promise((resolve, reject) => {
       gltfLoader.load(versionedUrl, (gltf) => resolve(gltf.scene), undefined, reject);
     }));
   }
-  glbCache.get(versionedUrl).then((template) => {
+  return glbCache.get(versionedUrl);
+}
+export function loadHeroGlb(url, parent, fallbackGroup = null, onLoaded = null) {
+  const isVehicle = url.includes('vehicles/');
+  loadGlbTemplate(url).then((template) => {
     const root = template.clone(true);
     root.traverse((node) => {
       if (node.isMesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
+        node.castShadow = !isVehicle;
+        node.receiveShadow = !isVehicle;
       }
     });
-    if (fallbackGroup) fallbackGroup.visible = false;
+    if (fallbackGroup) {
+      fallbackGroup.visible = false;
+      parent.remove(fallbackGroup);
+    }
     parent.add(root);
+    if (onLoaded) onLoaded(root);
   }).catch(() => {
     if (fallbackGroup) fallbackGroup.visible = true;
   });
 }
 
+const SHARED_FB_GEO = new THREE.BoxGeometry(1, 1, 1);
 function makeSimpleFallback(w, h, d, color) {
   const g = new THREE.Group();
   const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
+    SHARED_FB_GEO,
     new THREE.MeshStandardMaterial({ color, roughness: 0.72 }),
   );
+  m.scale.set(w, h, d);
   m.position.y = h * 0.5;
   m.castShadow = true;
   m.receiveShadow = true;
@@ -261,8 +290,17 @@ function makeSimpleFallback(w, h, d, color) {
 }
 
 export function addLandmarks(scene, world, { buildingTexture }) {
-  const addCollider = (x, z, w, d, lowOnly = false) =>
+  const addCollider = (x, z, w, d, lowOnly = false) => {
     world.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, lowOnly });
+    const lastAdded = scene.children[scene.children.length - 1];
+    if (!lowOnly && w >= 6 && d >= 6 && lastAdded?.isGroup && world.occluders) {
+      world.occluders.push({
+        minX: x - w / 2 - 0.3, maxX: x + w / 2 + 0.3,
+        minZ: z - d / 2 - 0.3, maxZ: z + d / 2 + 0.3,
+        group: lastAdded,
+      });
+    }
+  };
   const mark = (x, z, color, r = 5) => world.minimapItems.push({ x, z, color, r });
   const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.74, ...opts });
   const roofMat = M(0x838890, { roughness: 0.88 });
@@ -462,12 +500,11 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(-88, -58, '#e8b454', 7);
     addSign(scene, '🎭 戲曲中心及西九高鐵站 Xiqu & HSR', -77.5, 8.6, -54, 14, '#ffd35c', Math.PI / 2, '#3a1824', 'WEST KOWLOON · 西九龍');
 
-    // M+ Museum (Herzog & de Meuron inverted-T dark ceramic LED screen monolith!)
+    // M+ Museum (Herzog & de Meuron inverted-T dark ceramic LED screen monolith — BLENDER GLB!)
     const mplus = new THREE.Group();
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(18, 4.8, 16), M(0x8e9298, { roughness: 0.75 }));
-    podium.position.y = 2.4; podium.castShadow = true; mplus.add(podium);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(3.8, 26, 14.5), ledGlassMaterial('#182c3e'));
-    slab.position.y = 17.5; slab.castShadow = true; mplus.add(slab);
+    const fbMp = makeSimpleFallback(18, 28, 16, 0x364844);
+    mplus.add(fbMp);
+    loadHeroGlb('assets/landmarks/m-plus/m-plus.glb', mplus, fbMp);
     mplus.position.set(-92, 0, -2);
     scene.add(mplus);
     addCollider(-92, -2, 18, 16);
@@ -475,27 +512,12 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, 'M+ 視覺文化博物館', -82.2, 7.4, -2, 10.5, '#8be9ff', Math.PI / 2, '#162230');
   }
 
-  // ---- TST East: Hong Kong Science Museum & History Museum (香港科學館及歷史博物館, 82, -15) ----
+  // ---- TST East: Hong Kong Science Museum & History Museum (82, -15) — BLENDER GLB! ----
   {
     const sm = new THREE.Group();
-    const pinkTile = M(0xd8a6a0, { roughness: 0.68 });
-    const slate = M(0x525c6e, { roughness: 0.55 });
-    const energy = M(0xff8c28, { metalness: 0.55, roughness: 0.25, emissive: 0xd95c14, emissiveIntensity: 0.45 });
-
-    const hallA = new THREE.Mesh(new THREE.BoxGeometry(14, 10.5, 16), box6(pinkTile));
-    hallA.position.set(0, 5.25, -4); hallA.castShadow = true; sm.add(hallA);
-    const hallB = new THREE.Mesh(new THREE.BoxGeometry(12, 8.5, 11), box6(slate));
-    hallB.position.set(-1.5, 4.25, 9.5); hallB.castShadow = true; sm.add(hallB);
-    const coneRoof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 4.2, 16), M(0xc84a42));
-    coneRoof.position.set(-3, 12.6, -4); sm.add(coneRoof);
-    // Iconic 22m Twin-Tower Energy Machine Sculpture in forecourt!
-    for (const sz of [-5.5, -2.5]) {
-      const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 8.2, 8), slate);
-      frame.position.set(-8.2, 4.1, sz); sm.add(frame);
-    }
-    const ball1 = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), energy);
-    ball1.position.set(-8.2, 6.8, -4.0); sm.add(ball1);
-
+    const fbSm = makeSimpleFallback(14, 11, 16, 0xd8a6a0);
+    sm.add(fbSm);
+    loadHeroGlb('assets/landmarks/science-museum/science-museum.glb', sm, fbSm);
     sm.position.set(82, 0, -15);
     scene.add(sm);
     addCollider(82, -19, 14.5, 16.5);
@@ -520,38 +542,18 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '舊油麻地警署 Police Station', -51, 13.6, -134.5, 13, '#ffffff', 0, '#20385c', 'DECLARED MONUMENT · 1922');
   }
 
-  // ---- Yau Ma Tei Wholesale Fruit Market & 1895 Red Brick Building (-78, -126) ----
+  // ---- Yau Ma Tei Wholesale Fruit Market & 1895 Red Brick Building (-78, -126) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const stucco = M(0xe5d6b8, { roughness: 0.84 });
-    const tinRoof = M(0x35644e, { roughness: 0.58, metalness: 0.25 });
-    const redBrick = brickMaterial('#9e3f30', '#d5c3b0');
-
-    for (let i = 0; i < 3; i++) {
-      const shed = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.2, 12), stucco);
-      shed.position.set(-6 + i * 6.5, 2.6, 0); shed.castShadow = true; g.add(shed);
-      const gable = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 12.4, 3), tinRoof);
-      gable.scale.set(1, 0.38, 1);
-      gable.rotation.set(Math.PI / 2, Math.PI, 0);
-      gable.position.set(-6 + i * 6.5, 5.8, 0); g.add(gable);
-    }
-    const fruitCols = [0xff8c24, 0xffd338, 0xe83a68, 0x58c446];
-    for (let i = 0; i < 8; i++) {
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.75, 1.1), M(fruitCols[i % 4]));
-      crate.position.set(-7.5 + i * 2.2, 0.38, 6.8);
-      g.add(crate);
-    }
-    const brickHouse = new THREE.Mesh(new THREE.BoxGeometry(8.5, 7.2, 7.5), box6(redBrick));
-    brickHouse.position.set(0, 3.6, -13); brickHouse.castShadow = true; g.add(brickHouse);
-    const brickRoof = new THREE.Mesh(new THREE.ConeGeometry(6.2, 2.6, 4), M(0x5c342b));
-    brickRoof.rotation.y = Math.PI / 4; brickRoof.position.set(0, 8.5, -13); g.add(brickRoof);
-
+    const fb = makeSimpleFallback(19, 6.5, 13, 0xe5d6b8);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/fruit-market/fruit-market.glb', g, fb);
     g.position.set(-78, 0, -126);
     scene.add(g);
     addCollider(-78, -126, 20, 13);
     addCollider(-78, -139, 9, 8);
     mark(-78, -126, '#d98c3c', 6);
-    addSign(scene, '油麻地果欄及紅磚屋 Fruit Market', -78, 6.5, -118.2, 13.5, '#ffd35c', 0, '#5c281c', 'EST. 1913 · 百年果欄');
+    addSign(scene, '油麻地果欄及紅磚屋 Fruit Market', -78, 6.8, -118.2, 13.5, '#ffd35c', 0, '#5c281c', 'EST. 1913 · 百年果欄');
   }
 
   // ---- Tin Hau Temple Complex (油麻地天后古廟, -44, -96) — BLENDER GLB! ----
@@ -702,7 +704,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     up.position.set(-68, 6, 122); scene.add(up);
   }
 
-  // ---- TST Star Ferry Pier (-86, 120) — BLENDER GLB! ----
+  // ---- TST Star Ferry Pier (-86, 120) + Central Promenade Ferry Landing (-34, 124) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
     const fb = makeSimpleFallback(14, 7, 14, 0xf4efe2);
@@ -711,8 +713,49 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     g.position.set(-86, 0, 120);
     scene.add(g);
     addCollider(-86, 120, 14, 14);
-    addSign(scene, '⛴️ 天星碼頭 Star Ferry', -86, 7.2, 111.6, 12.5, '#1f6b4a', Math.PI, '#f4f0e4', 'PRESS E · 搭船過中環 TO CENTRAL');
+    addSign(scene, '⛴️ 尖沙咀天星碼頭 Star Ferry', -86, 7.2, 111.6, 13, '#7dffb2', Math.PI, '#124a36', 'CLICK / PRESS E · 搭船過中環 TO CENTRAL');
     mark(-86, 120, '#1f6b4a', 5);
+
+    // Extra TST Central Waterfront Ferry Boarding Pavilion right at the foot of Nathan Rd (-34, 126)!
+    const promPier = new THREE.Group();
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 5.2), M(0x1b6848, { roughness: 0.42 }));
+    canopy.position.y = 3.9; promPier.add(canopy);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.22, 5.5), M(0xf4efe0));
+    trim.position.y = 3.65; promPier.add(trim);
+    for (const [px, pz] of [[-3.1, -2.1], [3.1, -2.1], [-3.1, 2.1], [3.1, 2.1]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.7, 8), M(0xf4efe0));
+      col.position.set(px, 1.85, pz); promPier.add(col);
+    }
+    promPier.position.set(-34, 0, 126.5);
+    scene.add(promPier);
+    addSign(scene, '⛴️ 海濱渡輪站 Ferry to Central', -34, 4.8, 123.5, 11.5, '#7dffb2', Math.PI, '#124a36', 'CLICK / PRESS E · 即刻過海去中環');
+    addSign(scene, '⬅ ⛴️ 搭天星小輪過中環 STAR FERRY', -4, 4.5, 106.5, 12.5, '#7dffb2', Math.PI, '#124a36', '行去綠色發光碼頭圈即可過海！');
+    mark(-34, 125, '#1f8c5e', 4.5);
+
+    // Glowing Emerald Star Ferry Boarding Rings + Vertical Light Beacons at all 3 Ferry Landings!
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x4cffb0, side: THREE.DoubleSide, transparent: true, opacity: 0.85,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const beaconMat = new THREE.MeshBasicMaterial({
+      color: 0x4cffb0, transparent: true, opacity: 0.16,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ferryRings = [];
+    for (const [fx, fz] of [[-86, 109], [-34, 122], [-42, 230]]) {
+      const rMesh = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.35, 28), ringMat);
+      rMesh.rotation.x = -Math.PI / 2;
+      rMesh.position.set(fx, 0.18, fz);
+      scene.add(rMesh);
+      const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.5, 11, 12, 1, true), beaconMat);
+      bMesh.position.set(fx, 5.5, fz);
+      scene.add(bMesh);
+      ferryRings.push(rMesh);
+    }
+    world.systems.add('decorative', (_dt, t) => {
+      const s = 1 + Math.sin(t * 3.2) * 0.08;
+      for (const rm of ferryRings) rm.scale.setScalar(s);
+    });
   }
 
   // ---- HK Cultural Centre (-48, 117) — BLENDER GLB Saddle-Curved Roof! ----
@@ -743,23 +786,12 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     up.position.set(-14, 12, 116); scene.add(up);
   }
 
-  // ---- HK Museum of Art (香港藝術館, 4, 118) ----
+  // ---- HK Museum of Art (香港藝術館, 4, 118) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const waveGrey = M(0x8e959e, { roughness: 0.48, metalness: 0.28 });
-    const bronze = M(0x9a7248, { roughness: 0.32, metalness: 0.68 });
-    const glassBox = M(0x1e4258, { roughness: 0.14, metalness: 0.78, emissive: 0x123044, emissiveIntensity: 0.5 });
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(15, 11, 11), waveGrey);
-    body.position.y = 5.5; body.castShadow = true; g.add(body);
-    const skyGallery = new THREE.Mesh(new THREE.BoxGeometry(15.6, 3.2, 11.6), glassBox);
-    skyGallery.position.y = 9.4; g.add(skyGallery);
-    const groundAtrium = new THREE.Mesh(new THREE.BoxGeometry(14.2, 3.4, 11.4), glassBox);
-    groundAtrium.position.y = 1.8; g.add(groundAtrium);
-    for (let x = -6.5; x <= 6.5; x += 1.3) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.4, 0.35), bronze);
-      fin.position.set(x, 5.6, -5.68); g.add(fin);
-    }
+    const fb = makeSimpleFallback(15, 11, 11, 0x8e959e);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/hkmoa/hkmoa.glb', g, fb);
     g.position.set(4, 0, 118);
     scene.add(g);
     addCollider(4, 118, 15.5, 11.5);
@@ -794,48 +826,25 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '1881 Heritage 前水警總部', -48, 11.4, 89.8, 11.5, '#ffd35c', 0, '#2a2438');
   }
 
-  // ---- iSQUARE (-20, 38) ----
+  // ---- iSQUARE (-20, 38) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const curtain = ledGlassMaterial('#183654');
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(17.5, 10, 16.5), box6(curtain));
-    podium.position.set(0, 5, 0); podium.castShadow = true; g.add(podium);
-    const mid = new THREE.Mesh(new THREE.BoxGeometry(13.5, 14, 12.5), box6(curtain));
-    mid.position.set(-1.2, 17.2, .8); mid.castShadow = true; g.add(mid);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(11, 16, 10.5), box6(curtain));
-    top.position.set(1.6, 32.2, -1.1); top.castShadow = true; g.add(top);
-    [0xff5a6a, 0xffd35c, 0x5cffe8].forEach((col, i) => {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(13.9, 1.4, .28), new THREE.MeshBasicMaterial({ color: col }));
-      band.position.set(-1.2, 12 + i * 5.2, 7.22); g.add(band);
-    });
-    const esc = new THREE.Mesh(new THREE.BoxGeometry(.75, 11, 1.2),
-      M(0x6ce5e5, { emissive: 0x174f58, emissiveIntensity: 1, metalness: .55 }));
-    esc.position.set(7.2, 8.4, 3.2); esc.rotation.z = -.42; g.add(esc);
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(12.4, 3.2, 11.6),
-      M(0x0d2438, { metalness: .65, roughness: .18, emissive: 0x1a4e66, emissiveIntensity: .9 }));
-    crown.position.set(1.6, 42, -1.1); g.add(crown);
-    g.position.set(-20, 0, 38); scene.add(g);
+    const fb = makeSimpleFallback(17, 40, 16, 0x183654);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/isquare/isquare.glb', g, fb);
+    g.position.set(-20, 0, 38);
+    scene.add(g);
     addCollider(-20, 38, 17.5, 16.5);
     mark(-20, 38, '#1b3550', 6);
     addSign(scene, 'iSQUARE 國際廣場', -10.4, 12, 38, 11, '#5cffe8', Math.PI / 2, '#101a36');
   }
 
-  // ---- Chungking Mansions (19, 72) — Iconic 5-Block T-Plan & Glowing Ground Arcade ----
+  // ---- Chungking Mansions (19, 72) — BLENDER GLB 5-Block T-Plan & Glowing Ground Arcade! ----
   {
     const g = new THREE.Group();
-    const tex = buildingTexture('#8c7a66', 0.62, 'mosaic');
-    const wallM = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82 });
-    for (let i = 0; i < 5; i++) {
-      const blk = new THREE.Mesh(new THREE.BoxGeometry(4.0, 29, 11.5), box6(wallM));
-      blk.position.set(-8.4 + i * 4.2, 17.8, .6); blk.castShadow = true; g.add(blk);
-    }
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(22, 6.2, 14.5), M(0x52463a, { roughness: .75 }));
-    podium.position.y = 3.1; g.add(podium);
-    const arcadeGlow = M(0xffe8b0, { emissive: 0xffbe55, emissiveIntensity: 0.75, roughness: 0.25 });
-    const arcFront = new THREE.Mesh(new THREE.BoxGeometry(19.5, 3.2, 0.28), arcadeGlow);
-    arcFront.position.set(0, 1.8, -7.28); g.add(arcFront);
-    const arcWest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.2, 12.2), arcadeGlow);
-    arcWest.position.set(11.04, 1.8, 0); g.add(arcWest);
+    const fb = makeSimpleFallback(21, 32, 14, 0x8c7a66);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/chungking-mansions/chungking-mansions.glb', g, fb);
     g.position.set(19, 0, 72);
     g.rotation.y = Math.PI;
     scene.add(g);
@@ -873,19 +882,14 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(58, 108, '#1a3d58', 4);
   }
 
-  // ---- Harbour City + Ocean Terminal + China HK City + West Kowloon ICC Horizon! ----
+  // ---- Harbour City (BLENDER GLB) + Ocean Terminal + China HK City + West Kowloon ICC Horizon! ----
   {
     const mallGroup = new THREE.Group();
-    const mallWall = new THREE.MeshStandardMaterial({ map: buildingTexture('#3d5273', 0.68, 'curtain'), roughness: 0.35, metalness: 0.45 });
-    const mall = new THREE.Mesh(new THREE.BoxGeometry(18, 14, 78), box6(mallWall));
-    mall.position.set(0, 7, 0); mall.castShadow = true; mallGroup.add(mall);
-    const glass = M(0x21475c, { metalness: .72, roughness: .12, emissive: 0x16384c, emissiveIntensity: .55 });
-    const cream = M(0xe8e4d8, { roughness: .65 });
-    for (const z of [-30, -12, 8, 28]) {
-      const bay = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8.2, 14), glass); bay.position.set(10.2, 5.8, z); mallGroup.add(bay);
-      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.8, .28, 14.2), cream); awning.position.set(11.1, 10.2, z); mallGroup.add(awning);
-    }
-    mallGroup.position.set(-80, 0, 40); scene.add(mallGroup);
+    const fbHc = makeSimpleFallback(18, 22, 76, 0x3d5273);
+    mallGroup.add(fbHc);
+    loadHeroGlb('assets/landmarks/harbour-city/harbour-city.glb', mallGroup, fbHc);
+    mallGroup.position.set(-80, 0, 40);
+    scene.add(mallGroup);
     addCollider(-80, 40, 18, 78);
     mark(-80, 40, '#44506e', 8);
     addSign(scene, '海港城 Harbour City', -68.5, 10.8, 40, 15, '#7db8ff', Math.PI / 2, '#141c34', 'CANTON ROAD · 廣東道名店街');
@@ -1040,11 +1044,12 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '國際金融中心 Two IFC', -46, 9.5, 256.2, 13, '#8be9ff', Math.PI, '#10203a', '415M SUPERTALL · CENTRAL');
   }
 
-  // ---- Jardine House (怡和大廈 — Round Porthole Windows, -20, 266) ----
+  // ---- Jardine House (怡和大廈 — 3D Circular Porthole Windows, -20, 266) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(14, 58, 14), box6(portholeMaterial()));
-    tower.position.y = 29; tower.castShadow = true; g.add(tower);
+    const fb = makeSimpleFallback(14, 58, 14, 0xece9e0);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/jardine-house/jardine-house.glb', g, fb);
     g.position.set(-20, 0, 266);
     scene.add(g);
     addCollider(-20, 266, 14, 14);
@@ -1052,20 +1057,12 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '怡和大廈 Jardine House', -20, 7.5, 258.2, 11, '#ffd984', Math.PI, '#263244');
   }
 
-  // ---- Statue Square & Court of Final Appeal (終審法院及皇后像廣場, 4, 266) ----
+  // ---- Statue Square & Court of Final Appeal (終審法院及皇后像廣場, 4, 266) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const granite = M(0xd8d2c5, { roughness: 0.68 });
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(16, 9.5, 11), granite);
-    hall.position.y = 4.75; hall.castShadow = true; g.add(hall);
-    for (let x = -6.5; x <= 6.5; x += 2.6) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 8.8, 10), M(0xf0ece2));
-      col.position.set(x, 4.4, -5.8); g.add(col);
-    }
-    const pediment = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 1.2, 3), granite);
-    pediment.rotation.x = Math.PI / 2; pediment.scale.set(1.6, 1, 0.55); pediment.position.set(0, 10.6, -5.4); g.add(pediment);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(0x4d6b5e));
-    dome.position.set(0, 9.5, 0); g.add(dome);
+    const fb = makeSimpleFallback(16, 11, 11, 0xd8d2c5);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/court-final-appeal/court-final-appeal.glb', g, fb);
     g.position.set(4, 0, 266);
     scene.add(g);
     addCollider(4, 266, 16.5, 12);
@@ -1100,20 +1097,12 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '中銀大廈 Bank of China Tower', 46, 9.5, 262.4, 14, '#b8ecff', Math.PI, '#122640', 'I.M. PEI · 貝聿銘建築傑作');
   }
 
-  // ---- HK Convention & Exhibition Centre (74, 232) ----
+  // ---- HK Convention & Exhibition Centre (74, 232) — BLENDER GLB Soaring Bird-Wing Roofs! ----
   {
     const g = new THREE.Group();
-    const silver = M(0xd8e0ea, { metalness: 0.78, roughness: 0.20 });
-    const glass = ledGlassMaterial('#18405c');
-    const base = new THREE.Mesh(new THREE.BoxGeometry(22, 8.5, 16), box6(glass));
-    base.position.y = 4.25; base.castShadow = true; g.add(base);
-    for (let i = 0; i < 3; i++) {
-      const wing = new THREE.Mesh(new THREE.CylinderGeometry(11 - i * 1.5, 11 - i * 1.5, 24 - i * 2, 16, 1, false, -0.55, 1.1), silver);
-      wing.rotation.z = Math.PI / 2;
-      wing.scale.set(1, 1, 0.42);
-      wing.position.set(0, 6.2 + i * 2.2, -2 + i * 2.5);
-      g.add(wing);
-    }
+    const fb = makeSimpleFallback(22, 12, 16, 0xd8e0ea);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/hkcec/hkcec.glb', g, fb);
     g.position.set(74, 0, 232);
     scene.add(g);
     addCollider(74, 232, 23, 17);
@@ -1122,30 +1111,34 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   }
 
   // ============================================================================
-  // 5. MTR TSUEN WAN LINE STATIONS (Jordan, TST, Central, Yau Ma Tei)
+  // 5. MTR TSUEN WAN & CROSS-HARBOUR STATIONS (Mong Kok, YMT, Jordan, TST, Central)
   // ============================================================================
   const mtrDefs = [
-    [12, -68,  '佐敦站 Jordan MTR'],
-    [12, 42,   '尖沙咀站 TST MTR'],
-    [-8, 254,  '中環站 Central MTR'],
-    [12, -140, '油麻地站 Yau Ma Tei MTR'],
-    [12, -202, '旺角站 Mong Kok MTR'],
+    [12.8, -68,   '佐敦站 Jordan MTR'],
+    [12.8, 42,    '尖沙咀站 TST MTR'],
+    [-8.0, 256.5, '中環站 Central MTR'],
+    [12.8, -140,  '油麻地站 Yau Ma Tei MTR'],
+    [12.8, -202,  '旺角站 Mong Kok MTR'],
   ];
   for (const [mx, mz, name] of mtrDefs) {
     const g = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.1, 3.2), M(0xb9344a, { roughness: 0.50 }));
-    box.position.y = 1.55; box.castShadow = true; g.add(box);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.5, 3.8), M(0x8a2438));
-    top.position.y = 3.25; g.add(top);
-    const roofLogo = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.18, 16), M(0xffffff));
+    const box = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.3, 3.2), M(0xb9344a, { roughness: 0.45 }));
+    box.position.y = 1.65; box.castShadow = true; g.add(box);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.45, 4.2), M(0x8a2438));
+    canopy.position.y = 3.45; g.add(canopy);
+    // Tall HK MTR street totem pole + glowing MTR roundel so stations stand out from afar!
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 6.2, 8), M(0x9e1f32));
+    pole.position.set(-2.1, 3.1, -1.7); g.add(pole);
+    const roofLogo = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.22, 16),
+      M(0xd62839, { emissive: 0xa81828, emissiveIntensity: 0.65 }));
     roofLogo.rotation.x = Math.PI / 2;
-    roofLogo.position.set(0, 3.95, -1.5);
+    roofLogo.position.set(-2.1, 6.25, -1.7);
     g.add(roofLogo);
     g.position.set(mx, 0, mz);
     scene.add(g);
-    addCollider(mx, mz, 4.6, 3.6);
-    addSign(scene, `🚇 ${name}`, mx, 2.35, mz - 1.92, 5.2, '#ffffff', Math.PI, '#b9344a');
-    mark(mx, mz, '#b9344a', 3.5);
+    addCollider(mx, mz, 4.4, 3.4);
+    addSign(scene, `🚇 ${name}`, mx, 4.35, mz - 1.95, 6.2, '#ffffff', Math.PI, '#b9344a', 'CLICK / PRESS E · 自選車站過海！');
+    mark(mx, mz, '#d62839', 4.0);
   }
 }
 

@@ -200,11 +200,13 @@ try {
     assert(await page.evaluate(() => window.__dg.dogFollowing), 'mouse click adopts the puppy');
     await clickObject('window.__dg.luckyCat', { x: 0, z: -1.4 }, 1.1);
     assert(await page.evaluate(() => window.__dg.catRubbed), 'mouse click rubs the lucky cat');
-    await page.evaluate(() => window.__dg.girl.position.set(12, 0, -68)); await delay(150);
+    await page.evaluate(() => window.__dg.girl.position.set(9.6, 0, -68)); await delay(180);
     const mtrPoint = await projectedPoint(page, "window.__dg.interactions.find('mtr', 0).root", 0);
     await page.mouse.click(mtrPoint.x, mtrPoint.y);
-    await page.waitForFunction(() => !window.__dg.mtrBusy && window.__dg.girl.position.z > 35);
-    assert(true, 'mouse click rides the MTR');
+    await page.waitForSelector('#mtr-screen:not(.hidden)');
+    await page.click('[data-mtr-dest="2"]');
+    await page.waitForFunction(() => !window.__dg.mtrBusy && window.__dg.girl.position.z > 240);
+    assert(true, 'mouse click opens MTR chooser and travels across harbour to Central');
     await page.close();
   }
 
@@ -231,11 +233,30 @@ try {
     assert(await page.evaluate(() => window.__dg.interactions.activateByRef('cat', window.__dg.luckyCat).status === 'completed'),
       'completed pet interaction is rejected by the shared registry');
 
-    await page.evaluate(() => window.__dg.girl.position.set(12, 0, -68));
+    await page.evaluate(() => window.__dg.girl.position.set(9.6, 0, -68));
     await delay(180);
     await page.keyboard.press('KeyE');
+    await page.waitForSelector('#mtr-screen:not(.hidden)');
+    await page.click('[data-mtr-dest="1"]');
     await page.waitForFunction(() => !window.__dg.mtrBusy && window.__dg.girl.position.z > 35);
-    assert(true, 'MTR fast travel reaches the other station');
+    assert(true, 'MTR station picker reaches chosen station');
+
+    // Verify character switching live-updates top-left HUD name & camera never zooms inside girl near buildings!
+    await page.evaluate(() => window.__dg.applyCharacterVariant('tall', false));
+    const hudAfterTall = await page.$eval('#hud-name', el => el.textContent);
+    assert(hudAfterTall.includes('Chloe'), 'switching character updates top-left #hud-name immediately');
+
+    await page.evaluate(() => { window.__dg.girl.position.set(34, 0, -87.5); });
+    await page.keyboard.down('ArrowDown'); await delay(650); await page.keyboard.up('ArrowDown');
+    const camDistNearBld = await page.evaluate(() => Math.hypot(
+      window.__dg.camera.position.x - window.__dg.girl.position.x,
+      window.__dg.camera.position.z - window.__dg.girl.position.z,
+    ));
+    assert(camDistNearBld >= 8.0, `camera maintains safe distance near buildings (${camDistNearBld.toFixed(2)}m >= 8.0m)`);
+
+    const centralChestsInClassic = await page.evaluate(() =>
+      window.__dg.chests.filter(c => c.userData.active && c.userData.district === 'central').length);
+    assert(centralChestsInClassic >= 3, 'default 16-chest Classic mode includes treasures on Hong Kong Island Central');
     await page.close();
   }
 
@@ -267,11 +288,13 @@ try {
     };
     await tapObject('window.__dg.npcs[0].model', { x: 0, z: -1.5 }, 1.2);
     assert(await page.evaluate(() => window.__dg.npcs[0].talked), 'touch tap talks to an NPC');
-    await page.evaluate(() => window.__dg.girl.position.set(12, 0, -68)); await delay(150);
+    await page.evaluate(() => window.__dg.girl.position.set(12.8, 0, -71.2)); await delay(220);
     const mtrPoint = await projectedPoint(page, "window.__dg.interactions.find('mtr', 0).root", 0);
     await page.touchscreen.tap(mtrPoint.x, mtrPoint.y);
+    await page.waitForSelector('#mtr-screen:not(.hidden)');
+    await page.tap('[data-mtr-dest="1"]');
     await page.waitForFunction(() => !window.__dg.mtrBusy && window.__dg.girl.position.z > 35);
-    assert(true, 'touch tap rides the MTR');
+    assert(true, 'touch tap opens MTR station chooser and rides MTR');
     await tapObject('window.__dg.chests[0]', { x: 0, z: -2 }, 0.55);
     await page.waitForFunction(() => window.__dg.state.phase === 'quiz');
     assert(true, 'touch tap opens a chest');

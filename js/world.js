@@ -29,7 +29,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addLandmarks, addSign, addHkStreetSign, signTexture, LANDMARK_ZONES } from './landmarks.js';
+import { addLandmarks, addSign, addHkStreetSign, signTexture, loadHeroGlb, loadGlbTemplate, LANDMARK_ZONES } from './landmarks.js';
 import { LOW_FX, pointLight } from './quality.js';
 import { UpdateScheduler } from './systems/update-scheduler.js';
 
@@ -423,8 +423,9 @@ export const ROADS = [
 ];
 
 export const FERRY_PIERS = [
-  { id: 'tst',     x: -86, z: 110, destX: -42, destZ: 230, name: '尖沙咀天星碼頭 TST Pier', destName: '中環7號碼頭 Central Pier 7' },
-  { id: 'central', x: -42, z: 229, destX: -86, destZ: 108, name: '中環7號碼頭 Central Pier 7', destName: '尖沙咀天星碼頭 TST Pier' },
+  { id: 'tst',      x: -86, z: 109, destX: -42, destZ: 231, name: '尖沙咀天星碼頭 TST Star Ferry Pier', destName: '中環7號碼頭 Central Pier 7' },
+  { id: 'central',  x: -42, z: 230, destX: -86, destZ: 108, name: '中環7號碼頭 Central Pier 7', destName: '尖沙咀天星碼頭 TST Pier' },
+  { id: 'tst-prom', x: -34, z: 122, destX: -42, destZ: 231, name: '尖沙咀海濱渡輪站 TST Waterfront Pier', destName: '中環7號碼頭 Central Pier 7' },
 ];
 
 // ------------------------------------------------------------
@@ -435,6 +436,7 @@ export function createWorld(scene, renderer = null) {
 
   const world = {
     colliders: [],
+    occluders: [],
     systems: new UpdateScheduler(['decorative', 'traffic', 'events']),
     minimapItems: [],
     vehicles: [],
@@ -798,6 +800,7 @@ export function createWorld(scene, renderer = null) {
     g.position.set(cm.x, 0, cm.z);
     scene.add(g);
     addCollider(cm.x, cm.z, cm.w + 0.4, cm.d + 0.4);
+    world.occluders.push({ minX: cm.x - hw - 0.5, maxX: cm.x + hw + 0.5, minZ: cm.z - hd - 0.5, maxZ: cm.z + hd + 0.5, group: g });
     world.minimapItems.push({ x: cm.x, z: cm.z, color: '#6b7599', r: 4 });
     const faceSignX = cm.x < 0 ? cm.x + hw + 0.4 : cm.x - hw - 0.4;
     addSign(scene, cm.sign, faceSignX, 6.4, cm.z, 8.2, cm.sCol, cm.x < 0 ? Math.PI / 2 : -Math.PI / 2, cm.sBg);
@@ -852,6 +855,14 @@ export function createWorld(scene, renderer = null) {
   const awnings = [];
   const shopColors = [0x9e2a36, 0x1e527a, 0x246b4c, 0xb8741e, 0x42306e, 0x9c5c18];
 
+  const MODULAR_BLD_ARCHETYPES = [
+    { url: 'assets/buildings/hk-tonglau.glb',     baseH: 19.5, lots: [] },
+    { url: 'assets/buildings/hk-composite-a.glb', baseH: 26.8, lots: [] },
+    { url: 'assets/buildings/hk-composite-b.glb', baseH: 32.8, lots: [] },
+    { url: 'assets/buildings/hk-ginza-tower.glb', baseH: 36.8, lots: [] },
+  ];
+  const allLots = [];
+
   for (const b of blocks) {
     let cx = b.x0;
     while (cx < b.x1 - 6) {
@@ -862,52 +873,54 @@ export function createWorld(scene, renderer = null) {
         if (cx + w > b.x1 || cz + d > b.z1) break;
         if (!overlapsExclusion(cx, cx + w, cz, cz + d)) {
           const isCentral = cz > 200;
-          const h = isCentral ? (38 + rng() * 36) : (18 + rng() * 26);
-          const matIdx = isCentral ? 5 : ((rng() * sharedBuildMats.length) | 0);
+          const h = isCentral ? (40 + rng() * 34) : (18 + rng() * 26);
           const bw = w - 2.0, bd = d - 2.0;
           const bx = cx + w / 2, bz = cz + d / 2;
 
-          // Illuminated 4-Sided HK Retail Podium at Eye Level (0..4.5m — NO blank white walls!)
-          const podGeo = makeWorldScaledBox(bw + 0.55, 4.5, bd + 0.55, 16, 4.5);
-          const pod = new THREE.Mesh(
-            podGeo,
-            [retailPodMat, retailPodMat, roofConcreteMat, roofConcreteMat, retailPodMat, retailPodMat],
-          );
-          pod.position.set(bx, 2.25, bz);
-          pod.castShadow = pod.receiveShadow = true;
-          scene.add(pod);
-
-          // Setback Residential / Commercial Tower with Concrete Rooftop (NO windows on roof!)
-          const towerH = h - 4.5;
-          const wallM = sharedBuildMats[matIdx];
-          const bldGeo = makeWorldScaledBox(bw, towerH, bd, 13, 24);
-          const bld = new THREE.Mesh(
-            bldGeo,
-            [wallM, wallM, roofConcreteMat, roofConcreteMat, wallM, wallM],
-          );
-          bld.position.set(bx, 4.5 + towerH * 0.5, bz);
-          bld.castShadow = bld.receiveShadow = true;
-          scene.add(bld);
+          // Choose district-authentic Blender 4.2 modular HK building archetype!
+          const archIdx = isCentral
+            ? (rng() < 0.7 ? 3 : 2)
+            : cz < -75
+              ? ((rng() * 3) | 0)
+              : (1 + ((rng() * 3) | 0));
+          const arch = MODULAR_BLD_ARCHETYPES[archIdx];
+          const rotSteps = (rng() * 4) | 0;
+          const swapXZ = (rotSteps % 2) === 1;
+          const lot = {
+            bx, bz, bw, bd, h,
+            ry: rotSteps * (Math.PI * 0.5),
+            sx: (swapXZ ? bd : bw) / 10.0,
+            sy: h / arch.baseH,
+            sz: (swapXZ ? bw : bd) / 10.0,
+            instIdx: arch.lots.length,
+            arch,
+            ghost: null,
+          };
+          arch.lots.push(lot);
+          allLots.push(lot);
 
           addCollider(bx, bz, bw + 0.55, bd + 0.55);
+          world.occluders.push({
+            minX: bx - bw * 0.5 - 0.4, maxX: bx + bw * 0.5 + 0.4,
+            minZ: bz - bd * 0.5 - 0.4, maxZ: bz + bd * 0.5 + 0.4,
+            lot,
+          });
           world.minimapItems.push({ x: bx, z: bz, color: isCentral ? '#2c4d6e' : '#586488', r: 3 });
 
-          // Add street-facing shop awnings on BOTH street sides (especially facing Nathan Rd ±X!)
           if (awnings.length < 110) {
             const col = shopColors[(rng() * shopColors.length) | 0];
             if (Math.abs(bx) < 24) {
-              // Building borders Nathan Road — face Nathan Road!
               const dirX = bx > 0 ? -1 : 1;
               awnings.push({ x: bx + dirX * (bw * 0.5 + 0.85), z: bz, sx: 1.4, sz: Math.min(7.5, bd - 1.2), color: col });
             } else {
-              awnings.push({ x: bx, z: bz + ( bd * 0.5 + 0.85), sx: Math.min(7.5, bw - 1.2), sz: 1.4, color: col });
+              awnings.push({ x: bx, z: bz + (bd * 0.5 + 0.85), sx: Math.min(7.5, bw - 1.2), sz: 1.4, color: col });
             }
           }
 
-          if (rng() < 0.55 && roofTanks.length < 52) {
+          if (rng() < 0.45 && roofTanks.length < 44) {
             roofTanks.push({ x: bx + (rng() - 0.5) * 3, y: h + 1.0, z: bz + (rng() - 0.5) * 3 });
           }
-          if (!isCentral && rng() < 0.48 && roofHuts.length < 36) {
+          if (!isCentral && rng() < 0.38 && roofHuts.length < 30) {
             roofHuts.push({ x: bx - 1.1, y: h + 1.15, z: bz + 0.8, w: Math.min(4.6, bw * 0.5), d: Math.min(4.2, bd * 0.5) });
           }
           if (rng() < 0.45 && facadeDetails.length < 64) {
@@ -917,6 +930,93 @@ export function createWorld(scene, renderer = null) {
         cz += d + 1.4;
       }
       cx += w + 1.4;
+    }
+  }
+
+  // Single-Draw-Call Instanced Fallback + GPU-Instanced Blender 4.2 Modular HK Buildings (~18 draw calls total for ~75 buildings!)
+  if (allLots.length) {
+    const fbInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), sharedBuildMats[0], allLots.length);
+    const dummy = new THREE.Object3D();
+    allLots.forEach((l, i) => {
+      dummy.position.set(l.bx, l.h * 0.5, l.bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(l.bw, l.h, l.bd);
+      dummy.updateMatrix();
+      fbInst.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(fbInst);
+
+    let loadedArchetypes = 0;
+    const ZERO_MAT = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const arch of MODULAR_BLD_ARCHETYPES) {
+      if (!arch.lots.length) { loadedArchetypes++; continue; }
+      loadGlbTemplate(arch.url).then((template) => {
+        template.updateMatrixWorld(true);
+        const subMeshes = [];
+        template.traverse((node) => {
+          if (node.isMesh) {
+            subMeshes.push({ geo: node.geometry, mat: node.material, localMat: node.matrixWorld.clone() });
+          }
+        });
+        arch.template = template;
+        arch.instMeshes = subMeshes.map(({ geo, mat, localMat }) => {
+          const im = new THREE.InstancedMesh(geo, mat, arch.lots.length);
+          im.castShadow = true;
+          im.receiveShadow = true;
+          im.userData.localMat = localMat;
+          scene.add(im);
+          return im;
+        });
+        const lotMat = new THREE.Matrix4();
+        const finalMat = new THREE.Matrix4();
+        arch.lots.forEach((l, idx) => {
+          dummy.position.set(l.bx, 0, l.bz);
+          dummy.rotation.set(0, l.ry, 0);
+          dummy.scale.set(l.sx, l.sy, l.sz);
+          dummy.updateMatrix();
+          lotMat.copy(dummy.matrix);
+          l.matrices = arch.instMeshes.map((im) => {
+            finalMat.multiplyMatrices(lotMat, im.userData.localMat);
+            im.setMatrixAt(idx, finalMat);
+            return finalMat.clone();
+          });
+          l.setOccluded = (faded) => {
+            if (!arch.instMeshes) return;
+            arch.instMeshes.forEach((im, mIdx) => {
+              im.setMatrixAt(idx, faded ? ZERO_MAT : l.matrices[mIdx]);
+              im.instanceMatrix.needsUpdate = true;
+            });
+            if (faded) {
+              if (!l.ghost) {
+                l.ghost = template.clone(true);
+                l.ghost.position.set(l.bx, 0, l.bz);
+                l.ghost.rotation.y = l.ry;
+                l.ghost.scale.set(l.sx, l.sy, l.sz);
+                l.ghost.traverse((n) => {
+                  if (n.isMesh) {
+                    const m = n.material.clone();
+                    m.transparent = true;
+                    m.opacity = 0.24;
+                    m.depthWrite = false;
+                    n.material = m;
+                  }
+                });
+                scene.add(l.ghost);
+              }
+              l.ghost.visible = true;
+            } else if (l.ghost) {
+              l.ghost.visible = false;
+            }
+          };
+        });
+        arch.instMeshes.forEach((im) => { im.instanceMatrix.needsUpdate = true; });
+        loadedArchetypes++;
+        if (loadedArchetypes >= MODULAR_BLD_ARCHETYPES.length) {
+          fbInst.visible = false;
+          scene.remove(fbInst);
+          fbInst.geometry.dispose();
+        }
+      }).catch(() => {});
     }
   }
 
@@ -1057,8 +1157,8 @@ export function createWorld(scene, renderer = null) {
     });
     scene.add(bins);
 
-    // KMB Red Bus Stop Shelters along Nathan Road
-    const busStops = [[10.6, -58], [-10.6, 28], [10.6, 74]];
+    // KMB Red Bus Stop Shelters along Nathan Road + HK Postboxes & Newspaper Stalls!
+    const busStops = [[10.6, -188], [10.6, -58], [-10.6, 28], [10.6, 74]];
     const kmbRed = new THREE.MeshStandardMaterial({ color: 0xc8242b, roughness: 0.42 });
     for (const [bx, bz] of busStops) {
       const stop = new THREE.Group();
@@ -1073,6 +1173,48 @@ export function createWorld(scene, renderer = null) {
       disc.rotation.z = Math.PI / 2; disc.position.set(bx > 0 ? -0.6 : 0.6, 2.75, 2.5); stop.add(disc);
       stop.position.set(bx, 0, bz);
       scene.add(stop);
+    }
+
+    // Authentic HK Green & Purple Pillar Postboxes across 5 Districts (Instanced — 2 draw calls!)
+    const postboxSpots = [
+      [-10.4, -196], [-10.4, -132], [18.0, -88.2], [-10.4, -14], [10.4, 36], [-48, 108], [-16, 255],
+    ];
+    const pbBody = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.29, 0.30, 1.45, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1b7548, roughness: 0.42 }),
+      postboxSpots.length);
+    const pbBase = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.31, 0.32, 0.30, 12),
+      new THREE.MeshStandardMaterial({ color: 0x562b7a, roughness: 0.45 }),
+      postboxSpots.length);
+    postboxSpots.forEach(([px, pz], i) => {
+      dummy.position.set(px, 0.82, pz); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      pbBody.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(px, 0.15, pz); dummy.updateMatrix();
+      pbBase.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(pbBody, pbBase);
+
+    // Central Elevated Walkway Bridge (中環行人天橋系統) & Heritage Tram Shelter!
+    {
+      const cBridge = new THREE.Group();
+      const brSteel = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 0.55, roughness: 0.35 });
+      const brGlass = new THREE.MeshStandardMaterial({ color: 0x7bc2e8, transparent: true, opacity: 0.42, roughness: 0.15 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.45, 21.0), brSteel);
+      deck.position.set(0, 6.2, 0); cBridge.add(deck);
+      const glassTunnel = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.5, 20.6), brGlass);
+      glassTunnel.position.set(0, 7.65, 0); cBridge.add(glassTunnel);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.30, 21.4), new THREE.MeshStandardMaterial({ color: 0x26486e, roughness: 0.4 }));
+      roof.position.set(0, 9.0, 0); cBridge.add(roof);
+      for (const bz of [-9.5, 9.5]) {
+        for (const bx of [-1.7, 1.7]) {
+          const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 6.2, 8), brSteel);
+          pier.position.set(bx, 3.1, bz); cBridge.add(pier);
+        }
+      }
+      cBridge.position.set(-38, 0, 246);
+      scene.add(cBridge);
+      addSign(scene, '中環行人天橋 IFC Footbridge', -38, 9.5, 235.2, 8.8, '#8be9ff', Math.PI, '#162c4a');
     }
   }
 
@@ -1422,80 +1564,50 @@ export function createWorld(scene, renderer = null) {
     });
   }
 
-  // ---------------- Traffic: HK Red Taxis, KMB Double-Deckers, Minibuses & Central Ding-Ding Tram ----------------
-  const wheelM = new THREE.MeshStandardMaterial({ color: 0x14141a });
-  function addWheels(g, positions, r = 0.32) {
-    for (const [wx, wz] of positions) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.25, 10), wheelM);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, r, wz);
-      g.add(wheel);
-    }
+  // ---------------- Traffic: Blender 4.2 .GLB HK Taxis, KMB Double-Deckers, Minibuses, Private Cars & Ding-Ding Trams ----------------
+  const SHARED_VEH_BOX = new THREE.BoxGeometry(1, 1, 1);
+  function makeGlbVehicle(glbUrl, fbW, fbH, fbD, fbColor) {
+    const g = new THREE.Group();
+    const fbGroup = new THREE.Group();
+    const fbMesh = new THREE.Mesh(
+      SHARED_VEH_BOX,
+      new THREE.MeshStandardMaterial({ color: fbColor, roughness: 0.35 }),
+    );
+    fbMesh.scale.set(fbW, fbH, fbD);
+    fbMesh.position.y = fbH * 0.5 + 0.3;
+    fbGroup.add(fbMesh);
+    g.add(fbGroup);
+    loadHeroGlb(glbUrl, g, fbGroup);
+    return g;
   }
-  function makeTaxi(color = 0xd22c2c) {
-    const taxi = new THREE.Group();
-    const bodyT = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.62, 4.2), new THREE.MeshStandardMaterial({ color, roughness: 0.35 }));
-    bodyT.position.y = 0.65; bodyT.castShadow = true;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.56, 2.2), new THREE.MeshStandardMaterial({ color: 0xebedf2, roughness: 0.3 }));
-    cab.position.y = 1.22;
-    const lightBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.32), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }));
-    lightBox.position.y = 1.6;
-    taxi.add(bodyT, cab, lightBox);
-    addWheels(taxi, [[-0.95, 1.4], [0.95, 1.4], [-0.95, -1.4], [0.95, -1.4]]);
-    return taxi;
-  }
-  function makeMinibus(topColor = 0xc23a3a) {
-    const bus = new THREE.Group();
-    const bodyB = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 5.2), new THREE.MeshStandardMaterial({ color: 0xf4efe0, roughness: 0.45 }));
-    bodyB.position.y = 1.15; bodyB.castShadow = true; bus.add(bodyB);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.45, 5.25), new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.4 }));
-    band.position.y = 1.75; bus.add(band);
-    const windows = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.5, 3.8), new THREE.MeshBasicMaterial({ color: 0x9fd8ff }));
-    windows.position.set(0, 1.35, -0.3); bus.add(windows);
-    addWheels(bus, [[-1.0, 1.8], [1.0, 1.8], [-1.0, -1.8], [1.0, -1.8]]);
-    return bus;
-  }
-  function makeDoubleDecker(bodyColor = 0xc82233, stripeColor = 0xf5ecd8) {
-    const bus = new THREE.Group();
-    const bodyB = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 8), new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.38 }));
-    bodyB.position.y = 2.1; bodyB.castShadow = true; bus.add(bodyB);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.48, 8.05), new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.4 }));
-    stripe.position.y = 2.15; bus.add(stripe);
-    for (const wy of [1.2, 3.1]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.62, 6.5), new THREE.MeshBasicMaterial({ color: 0xffe9b8 }));
-      win.position.y = wy; bus.add(win);
-    }
-    addWheels(bus, [[-1.1, 2.6], [1.1, 2.6], [-1.1, -2.6], [1.1, -2.6]], 0.45);
-    return bus;
-  }
-  function makeDingDingTram() {
-    const tram = new THREE.Group();
-    const green = new THREE.MeshStandardMaterial({ color: 0x1e6b43, roughness: 0.42 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 3.8, 7.6), green);
-    body.position.y = 2.15; body.castShadow = true; tram.add(body);
-    const creamBand = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.45, 7.65), new THREE.MeshStandardMaterial({ color: 0xf4efe2 }));
-    creamBand.position.y = 2.2; tram.add(creamBand);
-    for (const wy of [1.3, 3.2]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.62, 6.4), new THREE.MeshBasicMaterial({ color: 0xffecb8 }));
-      win.position.y = wy; tram.add(win);
-    }
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 5), new THREE.MeshStandardMaterial({ color: 0x888888 }));
-    pole.position.set(0, 4.7, -0.5); pole.rotation.x = -0.45; tram.add(pole);
-    addWheels(tram, [[-0.9, 2.2], [0.9, 2.2], [-0.9, -2.2], [0.9, -2.2]], 0.35);
-    return tram;
-  }
+  const makeTaxi          = () => makeGlbVehicle('assets/vehicles/hk-taxi.glb', 1.9, 1.2, 4.3, 0xcf2228);
+  const makePrivateWhite  = () => makeGlbVehicle('assets/vehicles/private-car-white.glb', 1.9, 1.1, 4.4, 0xf2f4f8);
+  const makePrivateBlue   = () => makeGlbVehicle('assets/vehicles/private-car-blue.glb', 1.9, 1.1, 4.4, 0x28589c);
+  const makeRedMinibus    = () => makeGlbVehicle('assets/vehicles/hk-minibus-red.glb', 2.0, 1.9, 5.4, 0xc42b32);
+  const makeGreenMinibus  = () => makeGlbVehicle('assets/vehicles/hk-minibus-green.glb', 2.0, 1.9, 5.4, 0x1f8c4e);
+  const makeDoubleDecker  = () => makeGlbVehicle('assets/vehicles/kmb-bus.glb', 2.5, 3.8, 8.6, 0xc81f2d);
+  const makeDingDingTram  = () => makeGlbVehicle('assets/vehicles/ding-ding-tram.glb', 2.0, 3.9, 7.8, 0x19663f);
 
   const routes = [
-    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -232, to: 92,   speed: 16,   hitR: 2.3 },
-    { make: () => makeDoubleDecker(),    vertical: true,  fixed: 4,   from: 92,   to: -232, speed: 11.5, hitR: 3.4 },
-    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -232, to: 92,   speed: 13,   hitR: 2.3, offset: 0.5 },
-    { make: () => makeMinibus(0xc23a3a), vertical: false, fixed: -214, from: -96, to: 92,   speed: 15,   hitR: 2.6 },
-    { make: () => makeMinibus(0xc23a3a), vertical: false, fixed: -77, from: -96,  to: 92,   speed: 15,   hitR: 2.6 },
-    { make: () => makeTaxi(),            vertical: false, fixed: -35, from: 92,   to: -96,  speed: 14,   hitR: 2.3 },
-    { make: () => makeMinibus(0x2f9e5a), vertical: false, fixed: 101, from: -96,  to: 92,   speed: 14.5, hitR: 2.6 },
-    { make: () => makeTaxi(),            vertical: true,  fixed: -60, from: -228, to: 90,   speed: 14.5, hitR: 2.3 },
-    { make: () => makeDoubleDecker(),    vertical: true,  fixed: -63, from: 90,   to: -228, speed: 10.5, hitR: 3.4 },
-    { make: () => makeDingDingTram(),    vertical: false, fixed: 246, from: -86,  to: 84,   speed: 8.5,  hitR: 3.0 },
+    // Nathan Road outer & inner lanes (leaves center spawn refuge x = -2..+2 safe!)
+    { make: makeTaxi,         vertical: true,  fixed: -4.0, from: -232, to: 92,   speed: 15.5, hitR: 2.1 },
+    { make: makeDoubleDecker, vertical: true,  fixed: 4.2,  from: 92,   to: -232, speed: 11.2, hitR: 3.1 },
+    { make: makePrivateWhite, vertical: true,  fixed: -5.8, from: -232, to: 92,   speed: 17.0, hitR: 2.0, offset: 0.42 },
+    { make: makePrivateBlue,  vertical: true,  fixed: 5.8,  from: 92,   to: -232, speed: 16.0, hitR: 2.0, offset: 0.68 },
+    // Cross-avenues (Mong Kok Argyle St, Jordan Rd, Austin Rd, Salisbury Rd)
+    { make: makeRedMinibus,   vertical: false, fixed: -214, from: -96,  to: 92,   speed: 14.5, hitR: 2.5 },
+    { make: makeRedMinibus,   vertical: false, fixed: -77,  from: -96,  to: 92,   speed: 14.2, hitR: 2.5 },
+    { make: makePrivateWhite, vertical: false, fixed: -82,  from: 92,   to: -96,  speed: 15.5, hitR: 2.1, offset: 0.35 },
+    { make: makeTaxi,         vertical: false, fixed: -35,  from: 92,   to: -96,  speed: 14.0, hitR: 2.2 },
+    { make: makeGreenMinibus, vertical: false, fixed: 101,  from: -96,  to: 92,   speed: 14.0, hitR: 2.5 },
+    { make: makePrivateBlue,  vertical: false, fixed: 95.5, from: 92,   to: -96,  speed: 15.8, hitR: 2.1, offset: 0.5 },
+    // Canton Road & Chatham Road spines
+    { make: makeTaxi,         vertical: true,  fixed: -60,  from: -228, to: 90,   speed: 14.5, hitR: 2.2 },
+    { make: makeDoubleDecker, vertical: true,  fixed: -64,  from: 90,   to: -228, speed: 10.5, hitR: 3.3 },
+    { make: makePrivateWhite, vertical: true,  fixed: 58,   from: -228, to: 90,   speed: 15.5, hitR: 2.1, offset: 0.25 },
+    // Central HK Island: Heritage Ding-Ding Tramway + Private Car
+    { make: makeDingDingTram, vertical: false, fixed: 245,  from: -86,  to: 84,   speed: 8.2,  hitR: 2.9 },
+    { make: makePrivateBlue,  vertical: false, fixed: 249.5, from: 84,  to: -86,  speed: 14.5, hitR: 2.1, offset: 0.55 },
   ];
   routes.forEach((r) => {
     const v = r.make();
@@ -1663,21 +1775,29 @@ export function createWorld(scene, renderer = null) {
     addCollider(-44, -57, 10.6, 10.6);
   }
 
-  // Temple Street Open-Air Claypot Rice Dai Pai Dong Tables (廟街煲仔飯大排檔, -28, -110)
+  // Temple Street Open-Air Claypot Rice Dai Pai Dong Tables (Instanced — 2 draw calls!)
   {
-    const redTable = new THREE.MeshStandardMaterial({ color: 0xc82b2b, roughness: 0.55 });
-    const stoolM = new THREE.MeshStandardMaterial({ color: 0x2868c8, roughness: 0.5 });
-    for (const [tx, tz] of [[-32.5, -109], [-23.5, -109], [-32.5, -106], [-23.5, -106]]) {
-      const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.72, 10), redTable);
-      tbl.position.set(tx, 0.36, tz);
-      scene.add(tbl);
+    const dpdTables = [[-32.5, -109], [-23.5, -109], [-32.5, -106], [-23.5, -106]];
+    const tblInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 0.72, 10),
+      new THREE.MeshStandardMaterial({ color: 0xc82b2b, roughness: 0.55 }),
+      dpdTables.length);
+    const stInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.2, 0.22, 0.42, 8),
+      new THREE.MeshStandardMaterial({ color: 0x2868c8, roughness: 0.5 }),
+      dpdTables.length * 4);
+    const dummy = new THREE.Object3D();
+    dpdTables.forEach(([tx, tz], ti) => {
+      dummy.position.set(tx, 0.36, tz); dummy.updateMatrix();
+      tblInst.setMatrixAt(ti, dummy.matrix);
       for (let s = 0; s < 4; s++) {
         const a = s * Math.PI * 0.5 + 0.4;
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.42, 8), stoolM);
-        st.position.set(tx + Math.cos(a) * 1.15, 0.21, tz + Math.sin(a) * 1.15);
-        scene.add(st);
+        dummy.position.set(tx + Math.cos(a) * 1.15, 0.21, tz + Math.sin(a) * 1.15);
+        dummy.updateMatrix();
+        stInst.setMatrixAt(ti * 4 + s, dummy.matrix);
       }
-    }
+    });
+    scene.add(tblInst, stInst);
   }
 
   // Red Lanterns strung over Temple Street
@@ -1805,40 +1925,41 @@ export function createWorld(scene, renderer = null) {
 }
 
 // ============================================================
-// 24 Landmark Treasure Chests:
-//   [0..15]  Classic 16 TST & Jordan Landmarks (Full Hunt)
-//   [16..23] 8 Expanded Landmarks: DGJS Campus, Yau Ma Tei,
-//            HKMoA & Central Hong Kong Island (Grand HK Hunt!)
+// 28 Landmark Treasure Chests:
+//   [0..15]  Default 16 All-District Classic Hunt — includes
+//            TST, Jordan (DGJS!), Yau Ma Tei, Mong Kok AND
+//            3 Treasures on Hong Kong Island Central!
+//   [16..27] 12 Additional Landmarks for 28-Chest Grand HK Hunt!
 // ============================================================
 export const CHEST_SPOTS = [
-  // Classic 16 (indices 0..15 — preserved for Full Hunt & tests)
+  // Default 16 (indices 0..15 — spans ALL districts including Central HK Island & DGJS!)
   { x: -68,  z: 110,  hint: '鐘樓 Clock Tower', district: 'tst' },
-  { x: -86,  z: 110,  hint: '天星碼頭 Star Ferry Pier', district: 'tst' },
-  { x: -48,  z: 108,  hint: '文化中心 Cultural Centre', district: 'tst' },
-  { x: -20,  z: 106,  hint: '太空館 Space Museum', district: 'tst' },
+  { x: 34,   z: -84,  hint: '拔萃女小學 DGJS Campus', district: 'jordan' },
+  { x: -86,  z: 106,  hint: '尖沙咀天星碼頭 Star Ferry Pier', district: 'tst' },
+  { x: -20,  z: 106,  hint: '香港太空館 Space Museum', district: 'tst' },
   { x: -24,  z: 93,   hint: '半島酒店 The Peninsula', district: 'tst' },
-  { x: -60,  z: 93,   hint: '1881 Heritage', district: 'tst' },
-  { x: -20,  z: 24,   hint: 'iSQUARE 國際廣場', district: 'tst' },
-  { x: 19,   z: 60,   hint: '重慶大廈 Chungking Mansions', district: 'tst' },
-  { x: 42,   z: 98,   hint: 'K11 MUSEA', district: 'tst' },
-  { x: 24,   z: 122,  hint: '星光大道 Avenue of Stars', district: 'tst' },
-  { x: -66,  z: 40,   hint: '海港城 Harbour City', district: 'tst' },
+  { x: 42,   z: 98,   hint: 'K11 MUSEA 海濱', district: 'tst' },
   { x: -33,  z: -20,  hint: '九龍公園 Kowloon Park', district: 'tst' },
   { x: -18,  z: 8,    hint: '九龍清真寺 Kowloon Mosque', district: 'tst' },
-  { x: 22,   z: -6,   hint: '聖安德烈堂 St Andrew\u2019s Church', district: 'jordan' },
   { x: -28,  z: -60,  hint: '廟街夜市 Temple St Night Market', district: 'jordan' },
-  { x: 18.5, z: -68,  hint: '佐敦站 Jordan MTR', district: 'jordan' },
-  // Expanded 12 (indices 16..27 — Grand 28-Chest Yau Tsim Mong + Central HK Hunt!)
-  { x: 34,   z: -84,  hint: '拔萃女小學 DGJS Campus', district: 'jordan' },
-  { x: -52,  z: -127, hint: '舊油麻地警署 Yau Ma Tei Police Station', district: 'ymt' },
+  { x: -52,  z: -127, hint: '舊油麻地警署 Yau Ma Tei Police', district: 'ymt' },
   { x: -72,  z: -115, hint: '油麻地果欄 Yau Ma Tei Fruit Market', district: 'ymt' },
-  { x: 4,    z: 108,  hint: '香港藝術館 HK Museum of Art', district: 'tst' },
-  { x: -42,  z: 233,  hint: '中環天星碼頭 Central Pier 7', district: 'central' },
-  { x: -8,   z: 237,  hint: '香港摩天輪 HK Observation Wheel', district: 'central' },
-  { x: 14,   z: 255,  hint: '皇后像廣場及滙豐 Statue Sq & HSBC', district: 'central' },
-  { x: 46,   z: 256,  hint: '中銀大廈 Bank of China Tower', district: 'central' },
   { x: -11,  z: -194, hint: '旺角朗豪坊 Langham Place', district: 'mk' },
   { x: 26,   z: -192, hint: '旺角女人街 Ladies\' Market', district: 'mk' },
+  { x: -42,  z: 235,  hint: '中環天星碼頭 Central Pier 7', district: 'central' },
+  { x: -8,   z: 237,  hint: '香港摩天輪 HK Observation Wheel', district: 'central' },
+  { x: 46,   z: 256,  hint: '中銀大廈 Bank of China Tower', district: 'central' },
+  // Expanded +12 (indices 16..27 — Grand 28-Chest Yau Tsim Mong + Central HK Hunt!)
+  { x: -48,  z: 108,  hint: '文化中心 Cultural Centre', district: 'tst' },
+  { x: -60,  z: 93,   hint: '1881 Heritage 前水警總部', district: 'tst' },
+  { x: -20,  z: 24,   hint: 'iSQUARE 國際廣場', district: 'tst' },
+  { x: 19,   z: 60,   hint: '重慶大廈 Chungking Mansions', district: 'tst' },
+  { x: 24,   z: 122,  hint: '星光大道 Avenue of Stars', district: 'tst' },
+  { x: -66,  z: 40,   hint: '海港城 Harbour City', district: 'tst' },
+  { x: 22,   z: -6,   hint: '聖安德烈堂 St Andrew\u2019s Church', district: 'jordan' },
+  { x: 18.5, z: -68,  hint: '佐敦站 Jordan MTR', district: 'jordan' },
+  { x: 4,    z: 108,  hint: '香港藝術館 HK Museum of Art', district: 'tst' },
+  { x: 14,   z: 257,  hint: '皇后像廣場及滙豐 Statue Sq & HSBC', district: 'central' },
   { x: -73,  z: -54,  hint: '西九戲曲中心及高鐵站 Xiqu & HSR', district: 'jordan' },
   { x: 70,   z: -15,  hint: '尖東香港科學館 HK Science Museum', district: 'tst' },
 ];
@@ -1860,25 +1981,27 @@ export const GIFT_SPOTS = [
 ];
 
 export const FOOD_STALLS = [
-  { x: 14,  z: -194, name: '旺角肥姐滷味鹵水 Mong Kok Skewers' },
-  { x: -24, z: -108, name: '廟街興記煲仔飯 Claypot Rice' },
-  { x: -10, z: -52,  name: '蛋撻 Egg Tarts' },
-  { x: 10,  z: 16,   name: '咖喱魚蛋 Curry Fishballs' },
-  { x: -54, z: 60,   name: '雞蛋仔 Egg Waffles' },
-  { x: 24,  z: -42,  name: '砵仔糕 Red Bean Cake' },
-  { x: -16, z: 118,  name: '富豪雪糕車 Softee Ice Cream' },
-  { x: -12, z: -84,  name: '絲襪奶茶及菠蘿油 Milk Tea & Bun' },
-  { x: -26, z: 234,  name: '中環蘭芳園奶茶 Central Milk Tea' },
+  { x: 11.2,  z: -194, name: '旺角肥姐滷味鹵水 Mong Kok Skewers' },
+  { x: -21.5, z: -108, name: '廟街興記煲仔飯 Claypot Rice' },
+  { x: -10.4, z: -52,  name: '蛋撻 Egg Tarts' },
+  { x: 10.4,  z: 18,   name: '咖喱魚蛋 Curry Fishballs' },
+  { x: -53.5, z: 62,   name: '雞蛋仔 Egg Waffles' },
+  { x: 10.4,  z: -50,  name: '砵仔糕 Red Bean Cake' },
+  { x: -16.0, z: 120,  name: '富豪雪糕車 Softee Ice Cream' },
+  { x: -10.4, z: -89.5, name: '絲襪奶茶及菠蘿油 Milk Tea & Bun' },
+  { x: -14.0, z: 232,  name: '中環蘭芳園奶茶 Central Milk Tea' },
 ];
 
+// Every single DGJS classmate stands on a 100% safe pedestrian sidewalk, park, or waterfront promenade!
 export const NPC_SPOTS = [
-  { x: -10, z: -202, variant: 'classic', fact: '歡迎嚟到旺角！隔離朗豪坊有全港最長嘅室內「通天梯」，對面通菜街就係熱鬧嘅女人街喇！' },
-  { x: -38, z: -8,   variant: 'classic', fact: '你知道嗎？九龍公園以前係英軍威菲路軍營，而家湖入面住咗一大群粉紅色紅鸛！' },
-  { x: 5,   z: 100,  variant: 'tall',    fact: '尖沙咀鐘樓有 44 米高，用紅磚同花崗岩起成，係舊九廣鐵路火車總站唯一留低嘅古蹟！' },
-  { x: 3,   z: -76,  variant: 'curvy',   fact: '行過少少佐敦道一號就係我哋女拔校舍喇！記得試吓門口嘅手鈴音樂小遊戲呀！' },
-  { x: -57, z: 96,   variant: 'petite',  fact: '1881 Heritage 以前係水警總部，上面個圓球叫「時間球」，以前每日報時俾海港船隻睇㗎！' },
-  { x: 30,  z: 120,  variant: 'slender', fact: '去尖沙咀碼頭按 E 就可以搭天星小輪過海去中環，睇埋摩天輪、中銀大廈同叮叮電車！' },
-  { x: 28,  z: -84,  variant: 'slender', fact: '歡迎返到佐敦道 1 號拔萃女小學！Daily Simple Excellence — 快啲去敲響音樂手鈴啦！' },
-  { x: -42, z: -128, variant: 'tall',    fact: '油麻地果欄有過百年歷史，隔離仲有愛德華式建築嘅舊油麻地警署同紅磚屋！' },
-  { x: -34, z: 234,  variant: 'petite',  fact: '歡迎嚟到中環海濱！呢度有 60 米高摩天輪，向南行仲見到貝聿銘設計嘅中銀大廈同叮叮電車！' },
+  { x: -10.2, z: -200,  variant: 'classic', fact: '歡迎嚟到旺角！隔離朗豪坊有全港最長嘅室內「通天梯」，對面通菜街就係熱鬧嘅女人街喇！' },
+  { x: -38.0, z: -8.0,  variant: 'classic', fact: '你知道嗎？九龍公園以前係英軍威菲路軍營，而家湖入面住咗一大群粉紅色紅鸛！' },
+  { x: -58.0, z: 112.0, variant: 'tall',    fact: '尖沙咀鐘樓有 44 米高，用紅磚同花崗岩起成，係舊九廣鐵路火車總站唯一留低嘅古蹟！' },
+  { x: 14.5,  z: -88.2, variant: 'curvy',   fact: '向前行幾步就係佐敦道一號我哋女拔校舍喇！記得試吓門口嘅手鈴音樂小遊戲呀！' },
+  { x: -38.0, z: 109.0, variant: 'petite',  fact: '1881 Heritage 以前係水警總部，上面個圓球叫「時間球」；前面綠色碼頭圈按 E 就可搭船過中環！' },
+  { x: 30.0,  z: 120.0, variant: 'slender', fact: '去尖沙咀碼頭或者海濱渡輪站按 E 就可以搭天星小輪過海去中環，入面仲有 3 個寶箱等緊你！' },
+  { x: 20.5,  z: -87.8, variant: 'slender', fact: '歡迎返到佐敦道 1 號拔萃女小學！Daily Simple Excellence — 快啲去敲響音樂手鈴啦！' },
+  { x: -42.0, z: -128.0, variant: 'tall',   fact: '油麻地果欄有過百年歷史，隔離仲有愛德華式建築嘅舊油麻地警署同紅磚屋！' },
+  { x: -18.0, z: 233.0, variant: 'petite',  fact: '歡迎嚟到中環海濱！呢度有 60 米高摩天輪，向南行仲見到中環港鐵站、中銀大廈同叮叮電車！' },
+  { x: 14.5,  z: 260.5, variant: 'curvy',   fact: '呢度係中環皇后像廣場同終審法院！隔離就係貝聿銘設計嘅中銀大廈同滙豐總行銅獅子！' },
 ];

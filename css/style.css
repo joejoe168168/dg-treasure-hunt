@@ -110,7 +110,7 @@ html, body {
 }
 
 .overlay, .start-card, .settings-card, .quiz-card, .result-card,
-.album-card, .stamp-card, .map-card, .minigame-card {
+.album-card, .stamp-card, .map-card, .mtr-card, .minigame-card {
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
@@ -132,6 +132,7 @@ html, body {
 .album-card h2,
 .stamp-card h2,
 .map-card h2,
+.mtr-card h2,
 .minigame-card h2,
 .settings-card h2,
 .start-leaderboard h3,
@@ -417,6 +418,25 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
   display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
   pointer-events: auto;
 }
+#cam-controls {
+  position: absolute; right: 18px; top: 268px; z-index: 12;
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 6px; border-radius: 13px;
+  background: rgba(20, 24, 66, 0.88);
+  border: 2px solid rgba(255, 211, 92, 0.78);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+#cam-controls button {
+  border: 0; border-radius: 9px; padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.13); color: #fff;
+  font-family: var(--font-pixel); font-size: 12.5px; font-weight: 800;
+  cursor: pointer; transition: background .15s, transform .1s;
+}
+#cam-controls button:hover { background: rgba(255, 211, 92, 0.28); }
+#cam-controls button:active { transform: scale(0.93); }
+#cam-mode-btn { color: #ffe58a !important; }
 #stamp-btn, #album-btn {
   border: 2px solid rgba(255,211,92,.85); border-radius: 12px;
   background: rgba(20,24,66,.88); color: #fff; font-weight: 800;
@@ -439,14 +459,14 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
 @keyframes confetti-fall { to { transform: translateY(110vh) rotate(240deg); opacity: .15; } }
 
 /* ============ Album, Stamps, Interactive HK Map & Mini-Games Modals ============ */
-.album-card, .stamp-card, .map-card, .minigame-card {
+.album-card, .stamp-card, .map-card, .mtr-card, .minigame-card {
   width: min(560px, 94vw); max-height: 92vh; overflow-y: auto;
   background: var(--card-bg); border-radius: 24px; padding: 22px 22px 20px;
   text-align: center; color: #26305d;
   box-shadow: 0 18px 55px rgba(0,0,0,.35), 0 0 0 4px var(--dg-gold);
 }
-.album-card h2, .stamp-card h2, .map-card h2, .minigame-card h2 { margin: 0 0 10px; color: var(--dg-blue); }
-.album-card h2 small, .stamp-card h2 small, .map-card h2 small {
+.album-card h2, .stamp-card h2, .map-card h2, .mtr-card h2, .minigame-card h2 { margin: 0 0 10px; color: var(--dg-blue); }
+.album-card h2 small, .stamp-card h2 small, .map-card h2 small, .mtr-card h2 small {
   display: block; color: #737da6; font-size: 13.5px;
   font-family: "Pixelify Sans", var(--font-ui);
 }
@@ -478,13 +498,53 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
   border: 3px solid var(--dg-blue); background: #10163b; cursor: crosshair;
   display: block; margin: 0 auto 10px;
 }
-.map-legend { font-size: 12px; color: #5b6594; margin-bottom: 10px; font-weight: 600; }
+.map-legend { font-size: 12px; color: #5b6594; margin-bottom: 8px; font-weight: 600; }
+.ferry-cta-btn {
+  width: 100%; padding: 10px 14px; margin-bottom: 8px;
+  border-radius: 12px; border: 2px solid #166b4c;
+  background: linear-gradient(180deg, #259668, #19734f);
+  color: #fff; font-family: var(--font-pixel); font-size: 13.5px; font-weight: 800;
+  cursor: pointer; box-shadow: 0 4px 0 #104d35;
+}
+.ferry-cta-btn:hover { filter: brightness(1.06); }
+.ferry-cta-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #104d35; }
 .district-shuttle-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
 .shuttle-btn {
   padding: 8px 4px; border-radius: 10px; border: 2px solid #c9d2f2;
   background: #eef2ff; color: var(--dg-blue); font-weight: 800; font-size: 12px; cursor: pointer;
 }
 .shuttle-btn:hover { border-color: var(--dg-blue); background: #dfe8ff; }
+
+/* MTR Station Chooser Modal */
+.mtr-card { width: min(470px, 94vw); border-color: #c82438; box-shadow: 0 18px 55px rgba(0,0,0,.4), 0 0 0 4px #d62839; }
+.mtr-current-label {
+  display: inline-block; padding: 5px 14px; border-radius: 999px;
+  background: #fde8ec; color: #9e1c2b; font-weight: 800; font-size: 13px; margin-bottom: 12px;
+}
+.mtr-station-list {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; position: relative;
+}
+.mtr-dest-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 14px; border-radius: 14px; border: 2.5px solid #e2c8ce;
+  background: #fff9fa; color: #22294e; cursor: pointer; text-align: left;
+  transition: transform .12s, border-color .12s, background .12s;
+}
+.mtr-dest-btn:hover:not(:disabled) { transform: translateX(3px); border-color: #d62839; background: #fff0f3; }
+.mtr-dest-btn:disabled { opacity: 0.65; cursor: default; background: #eef1f8; border-color: #c6cde0; }
+.mtr-dest-btn .mtr-dot {
+  width: 16px; height: 16px; border-radius: 50%; border: 3.5px solid #d62839; background: #fff; flex-shrink: 0;
+}
+.mtr-dest-btn.harbour .mtr-dot { border-color: #0e7c86; }
+.mtr-dest-btn .mtr-info { flex: 1; display: flex; flex-direction: column; }
+.mtr-dest-btn .mtr-info b { font-size: 14.5px; color: #1d2754; }
+.mtr-dest-btn .mtr-info small { font-size: 11.5px; color: #646e96; font-weight: 600; }
+.mtr-dest-btn .mtr-tag {
+  padding: 4px 10px; border-radius: 999px; background: #d62839; color: #fff;
+  font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+.mtr-dest-btn.harbour .mtr-tag { background: #0e7c86; }
+.mtr-dest-btn:disabled .mtr-tag { background: #7f88ab; }
 
 /* Mini-Games Modal */
 .minigame-sub { font-size: 13px; color: #5c6694; margin-bottom: 12px; }
@@ -675,7 +735,7 @@ body.touch-device #joystick-zone { display: block; }
     padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   }
   .start-card, .settings-card, .quiz-card, .result-card,
-  .album-card, .stamp-card, .map-card, .minigame-card {
+  .album-card, .stamp-card, .map-card, .mtr-card, .minigame-card {
     margin: auto 0;
     max-height: calc(100dvh - 20px);
     padding: 16px 16px 18px;
@@ -701,26 +761,36 @@ body.touch-device #joystick-zone { display: block; }
     box-shadow: 0 5px 0 #c8922a, 0 -10px 18px 6px rgba(255, 255, 255, 0.97);
   }
 
-  /* Sleek 6-column compact mobile HUD (~95px tall, zero button truncation, zero overlaps!) */
+  /* Sleek 6-column compact mobile HUD (~104px tall with live character name, zero overlaps!) */
   #hud-top-left {
     top: max(8px, env(safe-area-inset-top));
     left: max(8px, env(safe-area-inset-left));
     width: min(224px, 56vw);
-    padding: 5px 6px;
+    padding: 4px 6px;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 3px;
+    gap: 2px;
     border-radius: 14px;
   }
-  .hud-pill { font-size: 11px; padding: 2px 4px; }
-  #hud-name { display: none; }
+  .hud-pill { font-size: 10.5px; padding: 1px 4px; }
+  #hud-name {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: 10px;
+    line-height: 1.2;
+    padding: 1px 4px;
+    color: #ffe58a;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   #hud-score { grid-column: 1 / 4; border-top: 0; white-space: nowrap; }
-  #hud-chests { grid-column: 4 / 7; border-top: 0; text-align: right; white-space: nowrap; font-size: 10.5px; }
-  #hud-session-time, #hud-streak { grid-column: 1 / -1; font-size: 10.5px; padding: 2px 4px; border-top: 0; }
-  #hud-coins { grid-column: 1 / 3; font-size: 10.5px; padding: 4px 3px; white-space: nowrap; }
+  #hud-chests { grid-column: 4 / 7; border-top: 0; text-align: right; white-space: nowrap; font-size: 10px; }
+  #hud-session-time, #hud-streak { grid-column: 1 / -1; font-size: 10px; padding: 1px 4px; border-top: 0; }
+  #hud-coins { grid-column: 1 / 3; font-size: 10px; padding: 3px 3px; white-space: nowrap; }
   button.hud-pill.small,
   button.hud-pill.small.full-span {
     grid-column: span 2;
-    font-size: 10.5px; padding: 4px 2px; min-height: 27px;
+    font-size: 10px; padding: 3px 2px; min-height: 25px;
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
 
@@ -743,7 +813,7 @@ body.touch-device #joystick-zone { display: block; }
   /* Place quest banner cleanly under top-left HUD so it NEVER overlaps HUD, tutorial, or joystick! */
   #quest-banner {
     left: max(8px, env(safe-area-inset-left));
-    top: calc(max(8px, env(safe-area-inset-top)) + 108px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
     bottom: auto;
     max-width: min(224px, 55vw);
     font-size: 11px; padding: 5px 8px;
@@ -754,11 +824,19 @@ body.touch-device #joystick-zone { display: block; }
     right: max(8px, env(safe-area-inset-right));
     flex-direction: row; align-items: center; gap: 4px;
   }
+  #cam-controls {
+    top: calc(max(8px, env(safe-area-inset-top)) + 198px);
+    right: max(8px, env(safe-area-inset-right));
+    padding: 3px 4px; gap: 3px; border-radius: 11px;
+  }
+  #cam-controls button {
+    padding: 4px 6px; font-size: 10.5px; min-height: 26px;
+  }
   #stamp-btn, #album-btn { padding: 5px 8px; font-size: 11.5px; min-height: 32px; }
   #album-thumbs { display: none; }
   #mp-hud-card {
     left: max(8px, env(safe-area-inset-left));
-    top: calc(max(8px, env(safe-area-inset-top)) + 152px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 158px);
     width: 172px; padding: 5px 8px;
   }
   .mp-peer-row { font-size: 10.5px; padding: 2px 0; }
@@ -801,11 +879,11 @@ body.touch-device #joystick-zone { display: block; }
   .char-card b { font-size: 9.5px; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .char-card small { display: none; }
   #quest-banner {
-    top: calc(max(8px, env(safe-area-inset-top)) + 108px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 114px);
     max-width: 55vw;
   }
   #toast {
-    top: calc(max(8px, env(safe-area-inset-top)) + 202px);
+    top: calc(max(8px, env(safe-area-inset-top)) + 232px);
     left: 50%; transform: translateX(-50%);
     max-width: 88vw; z-index: 25;
   }

@@ -97,12 +97,12 @@
         <ol id="start-lb-list"></ol>
       </div>
       <div class="controls-hint" style="margin-bottom:5px;color:#5b6598">
-        🖱 點擊寶箱、同學、天星碼頭、港鐵站或女拔手鈴即可互動 · 按 M 開香港大地圖
+        🖱 點擊寶箱、同學、天星碼頭、港鐵站（可自選車站過海去中環！）或女拔手鈴 · 🎥 右側可調校視角
       </div>
       <div class="controls-hint">
-        🖥️ WASD / 方向鍵移動 · E 互動 · 1–4 答題 &nbsp;|&nbsp; 📱 左搖桿移動 · 右按鈕互動
+        🖥️ WASD / 方向鍵移動 · E 互動 · R 重設鏡頭 &nbsp;|&nbsp; 📱 左搖桿移動 · 上半屏滑動轉鏡 · 雙指縮放
       </div>
-      <div class="version-label">Version 2.2.0 · DGJS Yau Tsim Mong &amp; Central Blender 3D Edition</div>
+      <div class="version-label">Version 2.3.0 · DGJS Yau Tsim Mong &amp; Central Blender 3D Edition</div>
     </div>
   </div>
 
@@ -158,6 +158,11 @@
       <button type="button" id="stamp-btn" title="印章簿 Stamp book" aria-label="打開印章簿 Open stamp book">🎫 0/6</button>
       <button type="button" id="album-btn" title="相片簿 Photo album" aria-label="打開相片簿 Open photo album">📷 0</button>
       <div id="album-thumbs"></div>
+    </div>
+    <div id="cam-controls" role="group" aria-label="鏡頭控制 Camera Controls">
+      <button type="button" id="cam-left-btn" title="鏡頭左轉 Rotate camera left" aria-label="鏡頭左轉 Rotate camera left">↺</button>
+      <button type="button" id="cam-mode-btn" title="切換鏡頭高度與距離 Switch camera view" aria-label="切換鏡頭視角 Switch camera view">🎥 街景</button>
+      <button type="button" id="cam-right-btn" title="鏡頭右轉 Rotate camera right" aria-label="鏡頭右轉 Rotate camera right">↻</button>
     </div>
 
     <!-- mobile controls -->
@@ -258,7 +263,8 @@
     <div class="map-card">
       <h2 id="map-modal-title" class="pixel-zh">🗺️ 油尖旺及中環尋寶大地圖<br><small>Mong Kok · Yau Ma Tei · Jordan (DGJS) · TST · Central</small></h2>
       <canvas id="full-map-canvas" width="420" height="460"></canvas>
-      <p class="map-legend">🟡 未開寶箱 &nbsp; 🟢 已完成 &nbsp; 🩷 你的位置 &nbsp; 🩵 連線同學 &nbsp; 點擊地圖設定導航標記！</p>
+      <p class="map-legend">🟡 未開寶箱（包括中環3大寶藏！） &nbsp; 🟢 已完成 &nbsp; 🩷 你的位置 &nbsp; 點擊地圖設定導航！</p>
+      <button type="button" id="map-ferry-btn" class="ferry-cta-btn">⛴️ 搭天星小輪過海（尖沙咀 ⇄ 中環香港島）Take Star Ferry</button>
       <div class="district-shuttle-row">
         <button type="button" class="shuttle-btn" data-shuttle="mk">🛍️ 旺角朗豪坊</button>
         <button type="button" class="shuttle-btn" data-shuttle="ymt">🏮 油麻地警署</button>
@@ -267,6 +273,16 @@
         <button type="button" class="shuttle-btn" data-shuttle="central">🎡 中環海濱</button>
       </div>
       <button type="button" id="map-close-btn" class="big-btn">返去尋寶 Back to Hunt</button>
+    </div>
+  </div>
+
+  <!-- ============ MTR STATION CHOOSER ============ -->
+  <div id="mtr-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mtr-modal-title">
+    <div class="mtr-card">
+      <h2 id="mtr-modal-title" class="pixel-zh">🚇 港鐵路線圖 · 選擇目的地車站<br><small>Choose MTR Destination (Includes Central HK Island!)</small></h2>
+      <p id="mtr-current-label" class="mtr-current-label">📍 現時車站：佐敦站 Jordan</p>
+      <div id="mtr-station-list" class="mtr-station-list" role="group" aria-labelledby="mtr-modal-title"></div>
+      <button type="button" id="mtr-close-btn" class="secondary-btn">取消留喺本站 Stay Here</button>
     </div>
   </div>
 
