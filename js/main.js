@@ -59,21 +59,25 @@ const quizView = new QuizView({
 if (isTouch) document.body.classList.add('touch-device');
 
 // ---------------- Renderer / Scene / Camera ----------------
+// Enable hardware MSAA even on mobile (iOS Apple GPUs perform tile-memory MSAA nearly for free!)
+// and keep preserveDrawingBuffer: false so iOS WebKit TBDR never stalls or flickers between frames.
 const renderer = new THREE.WebGLRenderer({
-  canvas, antialias: !LOW_FX, powerPreference: 'high-performance',
-  preserveDrawingBuffer: true,
+  canvas, antialias: true, powerPreference: 'high-performance',
+  preserveDrawingBuffer: false, stencil: false,
 });
 let rendererPreset = chooseQualityPreset(renderer, QUALITY_PREFERENCE);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, rendererPreset.pixelRatio));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = rendererPreset.shadows;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = LOW_FX ? 1.05 : 0.96;
+renderer.toneMappingExposure = 1.0;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
+// Tighter near/far ratio (0.6..540 instead of 0.1..700 = 8x better 24-bit depth buffer precision!)
+// completely prevents distant road/sidewalk/crosswalk shimmer & z-fighting on iPhone GPUs.
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.6, 540);
 function syncViewportCamera() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   camera.aspect = aspect;
@@ -146,12 +150,15 @@ girl.scale.setScalar(1.45 * (girl.userData.baseScale || 1));
 girl.position.set(0, 0, -15);
 scene.add(girl);
 
-// Boost glow ring under the girl
+// Boost glow ring under the girl (raised + polygonOffset so it never z-fights roads or sidewalks!)
 const boostRing = new THREE.Mesh(
   new THREE.RingGeometry(0.5, 0.85, 20),
-  new THREE.MeshBasicMaterial({ color: 0xff8fb6, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+  new THREE.MeshBasicMaterial({
+    color: 0xff8fb6, transparent: true, opacity: 0.7, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
 boostRing.rotation.x = -Math.PI / 2;
-boostRing.position.y = 0.06;
+boostRing.position.y = 0.17;
 boostRing.visible = false;
 girl.add(boostRing);
 
@@ -639,9 +646,12 @@ document.body.appendChild(flashEl);
 
 for (const ps of PHOTO_SPOTS) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 24),
-    new THREE.MeshBasicMaterial({ color: 0x7df0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+    new THREE.MeshBasicMaterial({
+      color: 0x7df0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.78,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }));
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(ps.x, 0.06, ps.z);
+  ring.position.set(ps.x, 0.17, ps.z);
   scene.add(ring);
   ps.ring = ring;
 }

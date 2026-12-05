@@ -12,9 +12,10 @@ const VIEWS = [
   { name: 'shot-f-templest', cam: [-28, 8, -25], look: [-28, 3, -60] },
   { name: 'shot-g-isquare-chungking', cam: [0, 10, 40], look: [3, 12, 70] },
   { name: 'shot-h-dgjs-campus', cam: [34, 10, -68], look: [34, 6, -96] },
-  { name: 'shot-i-central-skyline', cam: [-16, 16, 214], look: [8, 26, 272] },
-  { name: 'shot-j-yau-ma-tei', cam: [-38, 12, -112], look: [-62, 6, -138] },
+  { name: 'shot-i-central-skyline', cam: [18, 20, 206], look: [-4, 28, 272] },
+  { name: 'shot-j-yau-ma-tei', cam: [-36, 13, -108], look: [-60, 5, -134] },
   { name: 'shot-k-sunset-harbour', cam: [-30, 16, 108], look: [0, 18, 260], mode: 'sunset' },
+  { name: 'shot-m-nathan-jordan', cam: [0, 11, 4], look: [0, 6, -85] },
 ];
 
 const b = await puppeteer.launch({
