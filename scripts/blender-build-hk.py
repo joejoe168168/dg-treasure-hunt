@@ -917,10 +917,158 @@ def build_hsbc_hq():
 
 
 # ==============================================================================
-# Run All 14 Hong Kong Landmark Exports
+# 15. Langham Place (Mong Kok — 255m Faceted Granite/Glass Tower + Crystal Dome + Xpresscalator Atrium!)
+# ==============================================================================
+def build_langham_place():
+    reset_scene()
+    champagne = make_mat("lp_stone", "#d6c4ae", roughness=0.55, metallic=0.15)
+    glass = make_mat("lp_glass", "#1e4466", roughness=0.12, metallic=0.80, emissive_hex="#5cb8f2", emissive_strength=0.32)
+    atrium_glow = make_mat("lp_atrium", "#ffdf9a", roughness=0.18, metallic=0.35, emissive_hex="#ffc46b", emissive_strength=0.72)
+    dome_glow = make_mat("lp_dome", "#bfe8ff", roughness=0.15, metallic=0.5, emissive_hex="#8ad4ff", emissive_strength=0.95)
+    escalator = make_mat("lp_esc", "#ff7eb6", roughness=0.25, emissive_hex="#ff6ba8", emissive_strength=0.85)
+
+    # 15-Storey Grand Glazed Shopping Mall Atrium (+X facing Nathan/Portland St)
+    add_box(5.4, 9.5, 1.2, 13.2, 19.0, 14.6, champagne, bevel=0.18)
+    add_box(5.8, 9.8, 1.6, 11.4, 16.2, 15.0, atrium_glow)
+    # Iconic Twin Diagonal Xpresscalators visible inside the Grand Atrium!
+    for idx, (y0, z_off, ang) in enumerate([(5.5, 8.85, 0.36), (12.8, 8.85, -0.36)]):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(9.6, 0.55, 0.65), verts=bm.verts)
+        bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Matrix.Rotation(ang, 3, 'Y'), verts=bm.verts)
+        bmesh.ops.translate(bm, vec=t2b_pos(5.8, y0, z_off), verts=bm.verts)
+        link_mesh_obj(f"xpress_{idx}", bm, escalator)
+
+    # 59-Storey Langham Place Office Supertall (-X side, 72m game-scale) + Glowing Faceted Crystal Dome!
+    add_box(-5.6, 35.0, -0.8, 12.6, 70.0, 12.6, glass, bevel=0.22)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            add_box(-5.6 + sx * 6.1, 35.0, -0.8 + sz * 6.1, 1.4, 70.2, 1.4, champagne)
+    for fy in range(12, 69, 9):
+        add_box(-5.6, fy, -0.8, 13.0, 0.42, 13.0, champagne)
+    add_dome(-5.6, 70.0, -0.8, 5.4, 5.8, 5.4, 16, 6, dome_glow, smooth=False)
+
+    join_by_material_and_export("langham-place/langham-place.glb")
+
+
+# ==============================================================================
+# 16. Mong Kok Covered Pedestrian Footbridge (Spanning Nathan Rd at Argyle/Mong Kok Rd!)
+# ==============================================================================
+def build_mongkok_bridge():
+    reset_scene()
+    teal = make_mat("mkb_teal", "#1f7d78", roughness=0.38, metallic=0.35)
+    silver = make_mat("mkb_silver", "#d8e0e8", roughness=0.32, metallic=0.68)
+    concrete = make_mat("mkb_conc", "#b8bec8", roughness=0.75)
+    win_glow = make_mat("mkb_win", "#d4f4ff", roughness=0.16, metallic=0.5, emissive_hex="#9ce4ff", emissive_strength=0.45)
+
+    # 6.4m Vertical Clearance Deck across 16m Nathan Road so KMB Double-Deckers pass cleanly!
+    add_box(0, 6.6, 0, 23.6, 0.65, 3.8, concrete)
+    add_box(0, 8.1, 0, 23.2, 2.35, 3.5, silver, bevel=0.08)
+    add_box(0, 9.45, 0, 23.8, 0.42, 4.0, teal, bevel=0.06)
+    add_window_grid(0, 1.78, 20.6, 7.2, 8.9, 9, 1, win_glow, teal, normal_dir=(0, 1))
+    add_window_grid(0, -1.78, 20.6, 7.2, 8.9, 9, 1, win_glow, teal, normal_dir=(0, -1))
+
+    # Sidewalk Support Piers & Covered Escalator Ramps (x = ±10.6, completely clear of carriageway!)
+    for s in (-1, 1):
+        add_cyl(s * 10.6, 3.3, -1.2, 0.45, 0.42, 6.6, 12, concrete)
+        add_cyl(s * 10.6, 3.3, 1.2, 0.45, 0.42, 6.6, 12, concrete)
+        # Stair/escalator landing pavilion on sidewalk
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(1.9, 7.4, 1.5), verts=bm.verts)
+        bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Matrix.Rotation(0.58, 3, 'X'), verts=bm.verts)
+        bmesh.ops.translate(bm, vec=t2b_pos(s * 10.8, 3.6, 4.2), verts=bm.verts)
+        link_mesh_obj(f"mk_ramp_{s}", bm, teal)
+
+    join_by_material_and_export("mongkok-bridge/mongkok-bridge.glb")
+
+
+# ==============================================================================
+# 17. Yau Ma Tei Tin Hau Temple Complex (天后古廟 — Declared Lingnan Monument!)
+# ==============================================================================
+def build_tin_hau_temple():
+    reset_scene()
+    crimson = make_mat("th_red", "#9e2d2b", roughness=0.68)
+    granite = make_mat("th_granite", "#bfb8aa", roughness=0.76)
+    jade_tile = make_mat("th_roof", "#1c6e4f", roughness=0.35, metallic=0.18)
+    gold = make_mat("th_gold", "#f0be48", roughness=0.28, metallic=0.78, emissive_hex="#ffcf5c", emissive_strength=0.35)
+    brick_grey = make_mat("th_brick", "#6e737a", roughness=0.82)
+
+    # Raised Granite Platform + 3-Hall Traditional Cantonese Temple Row (Shing Wong, Tin Hau, Shea Tan)
+    add_box(0, 0.35, 0, 13.4, 0.7, 9.6, granite, bevel=0.06)
+    add_box(0, 3.1, -0.4, 5.8, 4.8, 7.6, crimson)
+    for s in (-1, 1):
+        add_box(s * 4.4, 2.8, -0.4, 3.2, 4.2, 7.2, brick_grey)
+        # Granite drum columns flanking recessed temple porch
+        add_cyl(s * 1.9, 2.5, 3.55, 0.24, 0.22, 3.9, 12, granite)
+
+    # Sweeping Green Glazed Ceramic Pitched Roofs + Upturned Lingnan Flying Eaves + Twin Pearl-Dragon Ridge!
+    pts_b = [(-6.4, -4.5), (6.4, -4.5), (6.4, 3.9), (-6.4, 3.9)]
+    pts_t = [(-6.1, -0.5), (6.1, -0.5), (6.1, -0.3), (-6.1, -0.3)]
+    add_prism_points(pts_b, pts_t, 5.1, 7.2, jade_tile)
+    add_box(0, 7.45, -0.4, 12.6, 0.42, 0.48, gold)
+    # Flaming pearl at center of roof ridge + upturned dragon tails
+    add_dome(0, 7.75, -0.4, 0.42, 0.52, 0.42, 12, 5, gold)
+    for s in (-1, 1):
+        add_box(s * 5.9, 7.85, -0.4, 0.65, 0.75, 0.38, gold)
+        # Glowing red temple lanterns under front eaves
+        add_dome(s * 1.1, 4.1, 3.6, 0.38, 0.45, 0.38, 10, 5, crimson)
+        add_dome(s * 1.1, 4.1, 3.6, 0.38, -0.45, 0.38, 10, 5, crimson)
+
+    join_by_material_and_export("tin-hau-temple/tin-hau-temple.glb")
+
+
+# ==============================================================================
+# 18. Xiqu Centre & West Kowloon High Speed Rail Gateway (戲曲中心及西九高鐵站!)
+# ==============================================================================
+def build_xiqu_wkc():
+    reset_scene()
+    silver = make_mat("xq_silver", "#dce3ec", roughness=0.25, metallic=0.80)
+    curtain_gold = make_mat("xq_gold", "#e8b454", roughness=0.25, metallic=0.68, emissive_hex="#ffc45c", emissive_strength=0.55)
+    crimson = make_mat("xq_red", "#b52834", roughness=0.38, metallic=0.35, emissive_hex="#e83a48", emissive_strength=0.35)
+    hsr_glass = make_mat("xq_glass", "#1e4b6e", roughness=0.14, metallic=0.78, emissive_hex="#68c0f8", emissive_strength=0.35)
+    sky_lawn = make_mat("xq_lawn", "#2f854d", roughness=0.85)
+
+    # South Pavilion: Xiqu Centre (iconic curved silver lantern with parted stage curtains!)
+    add_cyl(0, 6.2, 6.5, 7.6, 8.2, 11.4, 24, silver, smooth=True)
+    # Warm glowing parted stage curtain archways + red opera theatre belly above atrium!
+    add_cyl(0, 3.2, 6.6, 5.6, 5.6, 5.2, 20, curtain_gold, smooth=True)
+    add_dome(0, 8.2, 6.5, 5.8, 3.8, 5.8, 20, 6, crimson, smooth=True)
+    add_cyl(0, 12.1, 6.5, 8.3, 6.4, 0.65, 24, curtain_gold, smooth=True)
+
+    # North Wing: HK West Kowloon High Speed Rail Terminus (sweeping V-truss curved green roof!)
+    bm = bmesh.new()
+    nx, nz = 14, 12
+    grid = []
+    for ix in range(nx + 1):
+        u = (ix / nx) * 2.0 - 1.0
+        x = u * 10.5
+        row = []
+        for iz in range(nz + 1):
+            v = iz / nz  # 0 (north low) .. 1 (south rising toward harbour!)
+            z = -14.5 + v * 13.0
+            h = 1.6 + (v ** 1.35) * 9.2 * (1.0 - 0.35 * (u * u))
+            row.append(bm.verts.new(t2b_pos(x, h, z)))
+        grid.append(row)
+    for ix in range(nx):
+        for iz in range(nz):
+            bm.faces.new([grid[ix][iz], grid[ix + 1][iz], grid[ix + 1][iz + 1], grid[ix][iz + 1]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    link_mesh_obj("hsr_roof", bm, sky_lawn, smooth=True)
+
+    # Glazed HSR Departure Curtain Wall & Silver V-Columns facing Jordan/Austin Rd (+X/+Z)
+    add_box(0, 4.4, -7.8, 17.5, 7.8, 10.8, hsr_glass, bevel=0.15)
+    for vx in (-7.2, -3.6, 0, 3.6, 7.2):
+        add_box(vx, 4.6, -2.2, 0.38, 8.4, 0.45, silver)
+
+    join_by_material_and_export("xiqu-wkc/xiqu-wkc.glb")
+
+
+# ==============================================================================
+# Run All 18 Hong Kong Landmark Exports
 # ==============================================================================
 if __name__ == "__main__":
-    print("=== Building 14 Authentic Hong Kong Landmarks via Blender 4.2 LTS ===")
+    print("=== Building 18 Authentic Hong Kong Landmarks via Blender 4.2 LTS ===")
     build_dgjs()
     build_st_andrews()
     build_kowloon_mosque()
@@ -935,4 +1083,8 @@ if __name__ == "__main__":
     build_two_ifc()
     build_boc_tower()
     build_hsbc_hq()
-    print("=== All 14 Hong Kong GLB Landmarks Exported Successfully! ===")
+    build_langham_place()
+    build_mongkok_bridge()
+    build_tin_hau_temple()
+    build_xiqu_wkc()
+    print("=== All 18 Hong Kong GLB Landmarks Exported Successfully! ===")

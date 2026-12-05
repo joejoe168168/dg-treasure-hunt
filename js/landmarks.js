@@ -360,7 +360,150 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   }
 
   // ============================================================================
-  // 2. YAU MA TEI DISTRICT (油麻地 — North of Jordan Road, z = -170..-110)
+  // 1B. MONG KOK DISTRICT (旺角 — Northern Heart of Yau Tsim Mong, z = -234..-174)
+  // ============================================================================
+  // ---- Langham Place (朗豪坊, -26, -194) — BLENDER GLB Tower + Crystal Dome + Xpresscalators! ----
+  {
+    const g = new THREE.Group();
+    const fb = makeSimpleFallback(24, 52, 15, 0xd6c4ae);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/langham-place/langham-place.glb', g, fb);
+    g.position.set(-26, 0, -194);
+    scene.add(g);
+    addCollider(-26, -194, 24.5, 15.5);
+    mark(-26, -194, '#d6c4ae', 7);
+    addSign(scene, '朗豪坊 Langham Place', -13.2, 11.5, -194, 12.5, '#ffd35c', Math.PI / 2, '#2a1c38', 'MONG KOK · 通天梯地標');
+  }
+
+  // ---- Mong Kok Covered Pedestrian Footbridge (旺角行人天橋系統, 0, -223) — BLENDER GLB! ----
+  {
+    const g = new THREE.Group();
+    loadHeroGlb('assets/landmarks/mongkok-bridge/mongkok-bridge.glb', g, null);
+    g.position.set(0, 0, -223);
+    scene.add(g);
+    // Piers sit strictly on outer sidewalks (x = ±10.8), leaving 16m Nathan Rd 100% clear!
+    addCollider(-10.8, -221, 2.2, 7.2);
+    addCollider(10.8, -221, 2.2, 7.2);
+    mark(0, -223, '#1f7d78', 4);
+    addSign(scene, '旺角行人天橋 Mong Kok Bridge', 0, 9.8, -220.6, 12, '#9ce4ff', 0, '#124044');
+  }
+
+  // ---- Tung Choi Street Ladies' Market & Sneaker St (通菜街女人街 / 波鞋街, x = 26, z = -206..-182) ----
+  {
+    const lm = new THREE.Group();
+    // Festive Mong Kok Market Archway at south entrance (z = -182)
+    const archRed = M(0xc82834, { roughness: 0.5 });
+    const archGold = M(0xf2be44, { metalness: 0.55, roughness: 0.32 });
+    for (const sx of [-4.4, 4.4]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.2, 8), archRed);
+      p.position.set(sx, 3.1, -182); lm.add(p);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.9, 0.7), archGold);
+    header.position.set(0, 6.1, -182); lm.add(header);
+    addSign(scene, '🛍️ 旺角女人街 Ladies\' Market', 26, 6.2, -181.5, 10.5, '#ffd35c', 0, '#8c1824', 'TUNG CHOI ST · 通菜街');
+
+    // Authentic Hong Kong Red-White-Blue (紅白藍帆布) Striped Market Stalls!
+    const rwbTex = makeCanvasTexture((g) => {
+      const stripes = ['#c8222c', '#f5f6fa', '#1d4c9e', '#f5f6fa'];
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = stripes[i % 4];
+        g.fillRect(i * 16, 0, 16, 256);
+      }
+    }, 256);
+    const rwbMat = new THREE.MeshStandardMaterial({ map: rwbTex, roughness: 0.72 });
+    const goodsCols = [0xff7eb6, 0xffd35c, 0x6be8ff, 0x8dff9e];
+    for (let i = 0; i < 8; i++) {
+      const sz = -205 + (i >> 1) * 6.2;
+      const sx = (i % 2 === 0) ? -4.2 : 4.2;
+      const stall = new THREE.Group();
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 4.4), rwbMat);
+      awning.position.y = 2.55; awning.rotation.z = sx < 0 ? -0.18 : 0.18; stall.add(awning);
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.15, 3.8), M(0x6e5238));
+      rack.position.y = 0.6; rack.castShadow = true; stall.add(rack);
+      const merch = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 3.4),
+        new THREE.MeshBasicMaterial({ color: goodsCols[i % 4] }));
+      merch.position.y = 1.35; stall.add(merch);
+      stall.position.set(sx, 0, sz);
+      lm.add(stall);
+      addCollider(26 + sx, sz, 2.5, 4.2, true);
+    }
+    lm.position.x = 26;
+    scene.add(lm);
+    mark(26, -195, '#c82834', 5);
+  }
+
+  // ---- King's Park Sports Ground & Green Hill (京士柏遊樂場 — East of 1 Jordan Rd DGJS!) ----
+  {
+    const kp = new THREE.Group();
+    const hill = new THREE.Mesh(new THREE.CylinderGeometry(11, 15, 4.2, 14), M(0x327d45, { roughness: 0.92 }));
+    hill.scale.set(0.85, 1, 1.15); hill.position.y = 2.0; hill.receiveShadow = true; kp.add(hill);
+    const court = new THREE.Mesh(new THREE.BoxGeometry(11, 0.18, 15), M(0x28689c, { roughness: 0.7 }));
+    court.position.set(0, 4.15, 0); kp.add(court);
+    const border = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.22, 13.0), M(0x358c56, { roughness: 0.75 }));
+    border.position.set(0, 4.18, 0); kp.add(border);
+    kp.position.set(78, 0, -96);
+    scene.add(kp);
+    addCollider(78, -96, 22, 26);
+    mark(78, -96, '#327d45', 7);
+    addSign(scene, '京士柏遊樂場 King\'s Park', 67.5, 5.8, -96, 10.5, '#aaffc2', -Math.PI / 2, '#1d4a2c');
+  }
+
+  // ---- West Kowloon Cultural District: Xiqu Centre, HSR Station (GLB) & M+ Museum! ----
+  {
+    const xq = new THREE.Group();
+    const fb = makeSimpleFallback(17, 11, 24, 0xdce3ec);
+    xq.add(fb);
+    loadHeroGlb('assets/landmarks/xiqu-wkc/xiqu-wkc.glb', xq, fb);
+    xq.position.set(-88, 0, -58);
+    scene.add(xq);
+    addCollider(-88, -58, 19, 27);
+    mark(-88, -58, '#e8b454', 7);
+    addSign(scene, '🎭 戲曲中心及西九高鐵站 Xiqu & HSR', -77.5, 8.6, -54, 14, '#ffd35c', Math.PI / 2, '#3a1824', 'WEST KOWLOON · 西九龍');
+
+    // M+ Museum (Herzog & de Meuron inverted-T dark ceramic LED screen monolith!)
+    const mplus = new THREE.Group();
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(18, 4.8, 16), M(0x8e9298, { roughness: 0.75 }));
+    podium.position.y = 2.4; podium.castShadow = true; mplus.add(podium);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(3.8, 26, 14.5), ledGlassMaterial('#182c3e'));
+    slab.position.y = 17.5; slab.castShadow = true; mplus.add(slab);
+    mplus.position.set(-92, 0, -2);
+    scene.add(mplus);
+    addCollider(-92, -2, 18, 16);
+    mark(-92, -2, '#3a5870', 5);
+    addSign(scene, 'M+ 視覺文化博物館', -82.2, 7.4, -2, 10.5, '#8be9ff', Math.PI / 2, '#162230');
+  }
+
+  // ---- TST East: Hong Kong Science Museum & History Museum (香港科學館及歷史博物館, 82, -15) ----
+  {
+    const sm = new THREE.Group();
+    const pinkTile = M(0xd8a6a0, { roughness: 0.68 });
+    const slate = M(0x525c6e, { roughness: 0.55 });
+    const energy = M(0xff8c28, { metalness: 0.55, roughness: 0.25, emissive: 0xd95c14, emissiveIntensity: 0.45 });
+
+    const hallA = new THREE.Mesh(new THREE.BoxGeometry(14, 10.5, 16), box6(pinkTile));
+    hallA.position.set(0, 5.25, -4); hallA.castShadow = true; sm.add(hallA);
+    const hallB = new THREE.Mesh(new THREE.BoxGeometry(12, 8.5, 11), box6(slate));
+    hallB.position.set(-1.5, 4.25, 9.5); hallB.castShadow = true; sm.add(hallB);
+    const coneRoof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 4.2, 16), M(0xc84a42));
+    coneRoof.position.set(-3, 12.6, -4); sm.add(coneRoof);
+    // Iconic 22m Twin-Tower Energy Machine Sculpture in forecourt!
+    for (const sz of [-5.5, -2.5]) {
+      const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 8.2, 8), slate);
+      frame.position.set(-8.2, 4.1, sz); sm.add(frame);
+    }
+    const ball1 = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), energy);
+    ball1.position.set(-8.2, 6.8, -4.0); sm.add(ball1);
+
+    sm.position.set(82, 0, -15);
+    scene.add(sm);
+    addCollider(82, -19, 14.5, 16.5);
+    addCollider(80.5, -5.5, 12.5, 11.5);
+    mark(82, -15, '#d8a6a0', 6);
+    addSign(scene, '🔬 香港科學館及歷史博物館 Science Museum', 73.5, 7.6, -15, 13.5, '#ffe29a', -Math.PI / 2, '#3a2234', 'TST EAST · 尖沙咀東');
+  }
+
+  // ============================================================================
+  // 2. YAU MA TEI DISTRICT (油麻地 — North of Jordan Road, z = -170..-100)
   // ============================================================================
   // ---- Former Yau Ma Tei Police Station (-51, -138) — BLENDER GLB! ----
   {
@@ -407,6 +550,57 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addCollider(-78, -139, 9, 8);
     mark(-78, -126, '#d98c3c', 6);
     addSign(scene, '油麻地果欄及紅磚屋 Fruit Market', -78, 6.5, -118.2, 13.5, '#ffd35c', 0, '#5c281c', 'EST. 1913 · 百年果欄');
+  }
+
+  // ---- Tin Hau Temple Complex (油麻地天后古廟, -44, -96) — BLENDER GLB! ----
+  {
+    const g = new THREE.Group();
+    const fb = makeSimpleFallback(13, 6.5, 9, 0x9e2d2b);
+    g.add(fb);
+    loadHeroGlb('assets/landmarks/tin-hau-temple/tin-hau-temple.glb', g, fb);
+    const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xdadada, transparent: true, opacity: 0.3 }));
+    smoke.position.set(2.2, 4.2, 4.2); g.add(smoke);
+    world.systems.add('decorative', (_dt, t) => {
+      smoke.position.y = 4.2 + ((t * 0.5) % 2.4);
+      smoke.material.opacity = 0.32 - ((t * 0.5) % 2.4) * 0.12;
+      smoke.scale.setScalar(1 + ((t * 0.5) % 2.4) * 0.45);
+    });
+    g.position.set(-44, 0, -96);
+    scene.add(g);
+    addCollider(-44, -96, 13.4, 9.6);
+    mark(-44, -96, '#9e2d2b', 5);
+    addSign(scene, '油麻地天后古廟 Tin Hau Temple', -44, 8.5, -91.2, 11.5, '#ffd35c', 0, '#6e1c1c', 'DECLARED MONUMENT · 榕樹頭');
+  }
+
+  // ---- Kansu Street Jade Market & Broadway Cinematheque (玉器市場及百老匯電影中心) ----
+  {
+    // Jade Market green bazaar pavilion (-78, -98)
+    const jm = new THREE.Group();
+    const jadeRoof = M(0x1b7a58, { roughness: 0.45, metalness: 0.2 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(13, 3.8, 9), M(0xefe8d8));
+    base.position.y = 1.9; base.castShadow = true; jm.add(base);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(8.6, 2.2, 4), jadeRoof);
+    roof.rotation.y = Math.PI / 4; roof.scale.set(1.15, 1, 0.85); roof.position.y = 4.9; jm.add(roof);
+    jm.position.set(-78, 0, -98);
+    scene.add(jm);
+    addCollider(-78, -98, 13.5, 9.5);
+    mark(-78, -98, '#1b7a58', 5);
+    addSign(scene, '🟢 甘肅街玉器市場 Jade Market', -70.5, 5.5, -98, 10.5, '#7dffb2', Math.PI / 2, '#103828');
+
+    // Broadway Cinematheque & Kubrick Bookshop Cafe (-80, -159)
+    const bc = new THREE.Group();
+    const cobalt = M(0x1f4ca8, { roughness: 0.45 });
+    const artYellow = M(0xf2c438, { roughness: 0.45 });
+    const cinema = new THREE.Mesh(new THREE.BoxGeometry(13, 12, 11), box6(cobalt));
+    cinema.position.y = 6.0; cinema.castShadow = true; bc.add(cinema);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 13.2, 11.6), artYellow);
+    fin.position.set(4.2, 6.6, 0); bc.add(fin);
+    bc.position.set(-80, 0, -160);
+    scene.add(bc);
+    addCollider(-80, -160, 13.5, 11.5);
+    mark(-80, -160, '#1f4ca8', 5);
+    addSign(scene, '🎬 百老匯電影中心 Cinematheque', -72.5, 7.2, -160, 12, '#ffe066', Math.PI / 2, '#162858', 'KUBRICK CAFE · 駿發花園');
   }
 
   // ---- Banyan Tree Square (榕樹頭) by Tin Hau Temple (-28, -128) ----
@@ -929,10 +1123,11 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   // 5. MTR TSUEN WAN LINE STATIONS (Jordan, TST, Central, Yau Ma Tei)
   // ============================================================================
   const mtrDefs = [
-    [12, -68, '佐敦站 Jordan MTR'],
-    [12, 42, '尖沙咀站 TST MTR'],
-    [-8, 254, '中環站 Central MTR'],
+    [12, -68,  '佐敦站 Jordan MTR'],
+    [12, 42,   '尖沙咀站 TST MTR'],
+    [-8, 254,  '中環站 Central MTR'],
     [12, -140, '油麻地站 Yau Ma Tei MTR'],
+    [12, -202, '旺角站 Mong Kok MTR'],
   ];
   for (const [mx, mz, name] of mtrDefs) {
     const g = new THREE.Group();
@@ -976,12 +1171,22 @@ export const LANDMARK_ZONES = [
   { minX: 16, maxX: 52, minZ: -108, maxZ: -80 },
   // Jordan Dairy Cafe block
   { minX: -24, maxX: -10, minZ: -75, maxZ: -61 },
-  // Yau Ma Tei Police Station & Fruit Market
+  // Yau Ma Tei Police Station, Fruit Market, Jade Market & Broadway Cinematheque
   { minX: -65, maxX: -38, minZ: -154, maxZ: -128 },
-  { minX: -92, maxX: -65, minZ: -146, maxZ: -116 },
+  { minX: -94, maxX: -65, minZ: -168, maxZ: -90 },
+  // Tin Hau Temple
+  { minX: -52, maxX: -36, minZ: -104, maxZ: -88 },
+  // Mong Kok: Langham Place, Footbridge & Ladies' Market
+  { minX: -42, maxX: -11, minZ: -205, maxZ: -183 },
+  { minX: 19,  maxX: 33,  minZ: -212, maxZ: -178 },
+  // King's Park, West Kowloon Xiqu/HSR/M+ & TST East Science Museum
+  { minX: 66,  maxX: 92,  minZ: -110, maxZ: -82 },
+  { minX: -102, maxX: -74, minZ: -74, maxZ: 10 },
+  { minX: 70,  maxX: 92,  minZ: -30,  maxZ: 4 },
   // MTR Stations
   { minX: 8, maxX: 18, minZ: -74, maxZ: -62 },
   { minX: 8, maxX: 18, minZ: 36, maxZ: 48 },
   { minX: 8, maxX: 18, minZ: -146, maxZ: -134 },
+  { minX: 8, maxX: 18, minZ: -208, maxZ: -196 },
   { minX: -14, maxX: -2, minZ: 248, maxZ: 260 },
 ];

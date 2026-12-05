@@ -16,10 +16,10 @@
       <div class="logo-area">
         <img class="logo-crest" src="assets/avatars/dg-crest.jpg" alt="DG Treasure Hunt Crest">
         <h1 id="game-title" class="pixel-zh">女拔香江尋寶記</h1>
-        <h2>DGJS · Yau Ma Tei · Jordan · TST · Central</h2>
+        <h2>DGJS · Mong Kok · Yau Ma Tei · Jordan · TST · Central</h2>
       </div>
       <p class="intro-text">
-        穿上整齊白裙藍領校服，由<b>佐敦道一號拔萃女小學</b>出發，暢遊<b>油麻地、佐敦、尖沙咀</b>，仲可以<b>搭天星小輪或港鐵過海去中環</b>！<br>
+        穿上整齊白裙藍領校服，由<b>佐敦道一號拔萃女小學</b>出發，暢遊<b>油尖旺全區（旺角、油麻地、佐敦、西九、尖沙咀）</b>，仲可以<b>搭天星小輪或港鐵過海去中環</b>！<br>
         挑戰題庫、敲響女拔手鈴、玩街頭小食神手，或同同學連線尋寶競賽！
       </p>
       <div class="name-entry">
@@ -72,7 +72,7 @@
         <label id="label-session">遊戲模式 Session mode</label>
         <div id="session-row" class="session-row">
           <button type="button" class="diff-btn selected" data-session="full">🗺️ 經典尋寶<small>16 地標</small></button>
-          <button type="button" class="diff-btn" data-session="grand">🌏 全港大尋寶<small>24 地標過海</small></button>
+          <button type="button" class="diff-btn" data-session="grand">🌏 全港大尋寶<small>28 地標過海</small></button>
           <button type="button" class="diff-btn" data-session="quick">⚡ 十分鐘快線<small>3 寶箱 · 10m</small></button>
           <button type="button" class="diff-btn" data-session="practice">📚 三科練習<small>數 · 英 · 中</small></button>
           <button type="button" class="diff-btn" data-session="explore">🌿 自由探索<small>四區漫遊</small></button>
@@ -256,12 +256,13 @@
   <!-- ============ INTERACTIVE FULL HK MAP ============ -->
   <div id="map-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="map-modal-title">
     <div class="map-card">
-      <h2 id="map-modal-title" class="pixel-zh">🗺️ 香港四區尋寶地圖<br><small>Yau Ma Tei · Jordan (DGJS) · TST · Central</small></h2>
-      <canvas id="full-map-canvas" width="420" height="440"></canvas>
+      <h2 id="map-modal-title" class="pixel-zh">🗺️ 油尖旺及中環尋寶大地圖<br><small>Mong Kok · Yau Ma Tei · Jordan (DGJS) · TST · Central</small></h2>
+      <canvas id="full-map-canvas" width="420" height="460"></canvas>
       <p class="map-legend">🟡 未開寶箱 &nbsp; 🟢 已完成 &nbsp; 🩷 你的位置 &nbsp; 🩵 連線同學 &nbsp; 點擊地圖設定導航標記！</p>
       <div class="district-shuttle-row">
-        <button type="button" class="shuttle-btn" data-shuttle="dgjs">🏫 拔萃女小學</button>
+        <button type="button" class="shuttle-btn" data-shuttle="mk">🛍️ 旺角朗豪坊</button>
         <button type="button" class="shuttle-btn" data-shuttle="ymt">🏮 油麻地警署</button>
+        <button type="button" class="shuttle-btn" data-shuttle="dgjs">🏫 拔萃女小學</button>
         <button type="button" class="shuttle-btn" data-shuttle="tst">🕰️ 尖沙咀鐘樓</button>
         <button type="button" class="shuttle-btn" data-shuttle="central">🎡 中環海濱</button>
       </div>

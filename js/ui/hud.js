@@ -241,10 +241,12 @@ export class GameHud {
       const labels = [
         [0, 268, '🏙️ 中環 CENTRAL', '#8be9ff'],
         [0, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
-        [-10, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
+        [-8, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
+        [-68, -46, '🎭 西九 WEST KOWLOON', '#ffcf80'],
         [34, -95, '🏫 拔萃女小學 DGJS', '#ff9ec2'],
-        [-5, -76, '🚇 佐敦 JORDAN', '#e2d8ff'],
-        [-30, -142, '🏮 油麻地 YAU MA TEI', '#ffb878'],
+        [-4, -76, '🚇 佐敦 JORDAN', '#e2d8ff'],
+        [-34, -142, '🏮 油麻地 YAU MA TEI', '#ffb878'],
+        [0, -204, '🛍️ 旺角 MONG KOK', '#7dffb2'],
       ];
       for (const [lx, lz, text, col] of labels) {
         const [px, py] = this.mapPoint(lx, lz, width, height);

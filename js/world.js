@@ -34,8 +34,8 @@ import { LOW_FX, pointLight } from './quality.js';
 import { UpdateScheduler } from './systems/update-scheduler.js';
 
 export const MAP = {
-  minX: -98, maxX: 92,
-  minZ: -168, maxZ: 290,     // Kowloon: -168..130 | Harbour: 130..216 | Central: 216..290
+  minX: -108, maxX: 96,
+  minZ: -234, maxZ: 290,     // Yau Tsim Mong (MK -> YMT -> Jordan -> TST): -234..130 | Harbour: 130..216 | Central: 216..290
 };
 
 const rng = (() => { let s = 1337; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -397,22 +397,25 @@ function makeWorldScaledBox(w, h, d, tileW = 13, tileH = 24) {
 }
 
 // ============================================================
-// Real Hong Kong Street Grid (Yau Ma Tei -> Jordan -> TST -> Central)
+// Real Hong Kong Street Grid (Mong Kok -> Yau Ma Tei -> Jordan -> TST -> Central)
 // ============================================================
 export const ROADS = [
-  // Kowloon North-South spines
-  { name: '彌敦道 Nathan Rd',          x: 0,   z: -28,  w: 16,  d: 280, vertical: true },
-  { name: '廣東道 Canton Rd',          x: -62, z: -28,  w: 12,  d: 276, vertical: true },
-  { name: '漆咸道南/覺士道 Chatham',    x: 60,  z: -28,  w: 12,  d: 276, vertical: true },
+  // Yau Tsim Mong North-South spines (stopping flush at Salisbury Rd z=104.5!)
+  { name: '彌敦道 Nathan Rd',          x: 0,   z: -67,  w: 16,  d: 343, vertical: true },
+  { name: '廣東道/上海街 Canton Rd',   x: -62, z: -67,  w: 12,  d: 343, vertical: true },
+  { name: '漆咸道南/公主道 Chatham',   x: 60,  z: -67,  w: 12,  d: 343, vertical: true },
   { name: '廟街 Temple St',            x: -28, z: -92,  w: 8,   d: 112, vertical: true },
-  // Kowloon East-West avenues
-  { name: '眾坊街 Public Square St',   x: -3,  z: -148, w: 190, d: 11,  vertical: false },
-  { name: '甘肅街 Kansu St',           x: -3,  z: -114, w: 190, d: 11,  vertical: false },
-  { name: '佐敦道 Jordan Rd',          x: -3,  z: -80,  w: 190, d: 13,  vertical: false },
-  { name: '柯士甸道 Austin Rd',        x: -3,  z: -38,  w: 190, d: 12,  vertical: false },
-  { name: '海防道 Haiphong Rd',        x: -3,  z: 8,    w: 190, d: 10,  vertical: false },
-  { name: '北京道 Peking Rd',          x: -3,  z: 52,   w: 190, d: 10,  vertical: false },
-  { name: '梳士巴利道 Salisbury Rd',   x: -3,  z: 98,   w: 190, d: 13,  vertical: false },
+  { name: '通菜街(女人街) Tung Choi',  x: 26,  z: -198, w: 8,   d: 52,  vertical: true },
+  // Yau Tsim Mong East-West avenues (spanning West Kowloon Xiqu to TST East)
+  { name: '亞皆老街 Argyle St (旺角)', x: -3,  z: -216, w: 204, d: 13,  vertical: false },
+  { name: '窩打老道 Waterloo Rd',      x: -3,  z: -174, w: 204, d: 12,  vertical: false },
+  { name: '眾坊街 Public Square St',   x: -3,  z: -148, w: 204, d: 11,  vertical: false },
+  { name: '甘肅街 Kansu St',           x: -3,  z: -114, w: 204, d: 11,  vertical: false },
+  { name: '佐敦道 Jordan Rd',          x: -3,  z: -80,  w: 204, d: 13,  vertical: false },
+  { name: '柯士甸道 Austin Rd',        x: -3,  z: -38,  w: 204, d: 12,  vertical: false },
+  { name: '海防道 Haiphong Rd',        x: -3,  z: 8,    w: 204, d: 10,  vertical: false },
+  { name: '北京道 Peking Rd',          x: -3,  z: 52,   w: 204, d: 10,  vertical: false },
+  { name: '梳士巴利道 Salisbury Rd',   x: -3,  z: 98,   w: 204, d: 13,  vertical: false },
   // Central (Hong Kong Island) avenues
   { name: '民耀街 Man Yiu St',         x: -30, z: 254,  w: 10,  d: 68,  vertical: true },
   { name: '花園道 Garden Rd',          x: 35,  z: 254,  w: 10,  d: 68,  vertical: true },
@@ -607,11 +610,11 @@ export function createWorld(scene, renderer = null) {
   })();
 
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(310, 314),
+    new THREE.PlaneGeometry(340, 384),
     new THREE.MeshStandardMaterial({ map: pavementTex, color: 0xbab4aa, roughness: 0.92 }));
   tintables.ground = ground.material;
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-10, -0.08, -26);
+  ground.position.set(-10, -0.08, -56);
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -702,6 +705,9 @@ export function createWorld(scene, renderer = null) {
 
   // ---------------- Authentic HK Bilingual Street Nameplates ----------------
   const streetSigns = [
+    ['亞皆老街', 'ARGYLE STREET', -16, -208.5, 0],
+    ['窩打老道', 'WATERLOO ROAD', 18, -167.2, 0],
+    ['彌敦道', 'NATHAN ROAD', 10.2, -186, -Math.PI / 2],
     ['彌敦道', 'NATHAN ROAD', 10.2, -72, -Math.PI / 2],
     ['彌敦道', 'NATHAN ROAD', -10.2, 16, Math.PI / 2],
     ['佐敦道', 'JORDAN ROAD', 20, -72.8, 0],
@@ -742,10 +748,12 @@ export function createWorld(scene, renderer = null) {
   // Signature Rounded-Corner Hong Kong Composite Mansions (轉角唐樓 / 立信大廈 / 裕華國貨 style!)
   // Placed at real Nathan Rd / Jordan Rd / Haiphong Rd / Peking Rd intersections!
   const cornerMansions = [
-    { x: -16.5, z: -94.0, w: 12.5, d: 13.5, h: 27, matIdx: 0, sign: '立信大廈 National Ct', sCol: '#ffd35c', sBg: '#243060' },
+    { x: -16.5, z: -227.0, w: 13.0, d: 12.0, h: 30, matIdx: 5, sign: '惠豐中心 Wai Fung',   sCol: '#8be9ff', sBg: '#142648' },
+    { x: 16.5,  z: -185.0, w: 11.5, d: 12.0, h: 28, matIdx: 0, sign: '信和中心 Sino Ctr',   sCol: '#ff9ec2', sBg: '#32183a' },
+    { x: -16.5, z: -94.0,  w: 12.5, d: 13.5, h: 27, matIdx: 0, sign: '立信大廈 National Ct', sCol: '#ffd35c', sBg: '#243060' },
     { x: 17.5,  z: -127.0, w: 13.0, d: 13.5, h: 25, matIdx: 2, sign: '裕華國貨 Yue Hwa',     sCol: '#ffd35c', sBg: '#8c1d24' },
-    { x: 17.5,  z: 22.0,  w: 13.0, d: 13.5, h: 30, matIdx: 1, sign: '美麗華商場 Mira Arcade', sCol: '#7dffb2', sBg: '#18322c' },
-    { x: -16.5, z: 65.0,  w: 12.5, d: 13.0, h: 28, matIdx: 4, sign: '金域大廈 Golden Mile', sCol: '#ffae5c', sBg: '#2b1e16' },
+    { x: 17.5,  z: 22.0,   w: 13.0, d: 13.5, h: 30, matIdx: 1, sign: '美麗華商場 Mira Arcade', sCol: '#7dffb2', sBg: '#18322c' },
+    { x: -16.5, z: 65.0,   w: 12.5, d: 13.0, h: 28, matIdx: 4, sign: '金域大廈 Golden Mile', sCol: '#ffae5c', sBg: '#2b1e16' },
   ];
   const cornerZones = [];
   for (const cm of cornerMansions) {
@@ -797,9 +805,17 @@ export function createWorld(scene, renderer = null) {
   }
 
   const blocks = [
-    // Yau Ma Tei blocks (north of Jordan Rd)
-    { x0: -52, x1: -12, z0: -166, z1: -155 },
+    // Mong Kok dense commercial & Sneaker/Goldfish St blocks (z = -234..-181)
+    { x0: -54, x1: -26, z0: -234, z1: -223 },
+    { x0: 14,  x1: 52,  z0: -234, z1: -223 },
+    { x0: -54, x1: -43, z0: -206, z1: -182 },
+    { x0: 34,  x1: 53,  z0: -206, z1: -182 },
+    { x0: 68,  x1: 92,  z0: -206, z1: -182 },
+    { x0: -96, x1: -70, z0: -206, z1: -182 },
+    // Yau Ma Tei blocks (Waterloo Rd -> Jordan Rd)
+    { x0: -54, x1: -12, z0: -166, z1: -155 },
     { x0: 12,  x1: 52,  z0: -166, z1: -155 },
+    { x0: 68,  x1: 92,  z0: -166, z1: -155 },
     { x0: 20,  x1: 52,  z0: -140, z1: -121 },
     { x0: 68,  x1: 90,  z0: -140, z1: -121 },
     // Jordan & West of Nathan
@@ -813,14 +829,9 @@ export function createWorld(scene, renderer = null) {
     { x0: 12,  x1: 52,  z0: 15,   z1: 45 },
     { x0: 12,  x1: 52,  z0: 59,   z1: 90 },
     // East of Chatham (TST East)
-    { x0: 68,  x1: 90,  z0: -106, z1: -88 },
     { x0: 68,  x1: 90,  z0: -72,  z1: -46 },
-    { x0: 68,  x1: 90,  z0: -30,  z1: 1 },
     { x0: 68,  x1: 90,  z0: 15,   z1: 45 },
     { x0: 68,  x1: 90,  z0: 59,   z1: 90 },
-    // West of Canton (Jordan Ferry / Austin West)
-    { x0: -96, x1: -70, z0: -106, z1: -88 },
-    { x0: -96, x1: -70, z0: -72,  z1: -46 },
     // Central Commercial Blocks (south of Des Voeux Rd)
     { x0: -90, x1: -62, z0: 256,  z1: 284 },
     { x0: 62,  x1: 88,  z0: 256,  z1: 284 },
@@ -953,6 +964,9 @@ export function createWorld(scene, renderer = null) {
 
   // ---------------- Two-Sided 3D Neon & LED Cantilevered Signboards over Nathan Rd ----------------
   const neonDefs = [
+    { text: '百老匯電器', color: '#ff9a3c', z: -206 },
+    { text: '波鞋街名店', color: '#5cffe8', z: -190 },
+    { text: '金魚街水族', color: '#7db8ff', z: -162 },
     { text: '周大福珠寶', color: '#ffd35c', z: -132 },
     { text: '裕華國貨',   color: '#ff6b6b', z: -92 },
     { text: '翠華茶餐廳', color: '#ff7eb6', z: -68 },
@@ -1004,7 +1018,7 @@ export function createWorld(scene, renderer = null) {
   // ---------------- Iconic HK Pedestrian Guardrails, Litter Bins & KMB Bus Stops ----------------
   {
     const railSegs = [];
-    const nathanRuns = [[-164, -155], [-141, -121], [-107, -88], [-72, -46], [-30, 1], [15, 45], [59, 90]];
+    const nathanRuns = [[-234, -225], [-204, -182], [-166, -155], [-141, -121], [-107, -88], [-72, -46], [-30, 1], [15, 45], [59, 90]];
     for (const [z0, z1] of nathanRuns) {
       for (const side of [-1, 1]) {
         for (let z = z0 + 2; z <= z1 - 2; z += 4.2) {
@@ -1309,8 +1323,8 @@ export function createWorld(scene, renderer = null) {
       [-32, 348, 84, 110, peakMat],  // Victoria Peak (552m!)
       [35,  345, 76, 88, peakDark],  // Mount Cameron / Jardine's Lookout
       [105, 338, 70, 68, peakMat],
-      [-45, -228, 75, 68, peakDark],
-      [28,  -232, 70, 86, peakMat],  // Lion Rock silhouette!
+      [-48, -294, 78, 74, peakDark], // Beacon Hill north of Mong Kok!
+      [32,  -298, 74, 92, peakMat],  // Lion Rock silhouette!
     ];
     for (const [mx, mz, rad, mh, mMat] of ridgeSpecs) {
       const mtn = new THREE.Mesh(new THREE.ConeGeometry(rad, mh, 12), mMat);
@@ -1472,14 +1486,15 @@ export function createWorld(scene, renderer = null) {
   }
 
   const routes = [
-    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -162, to: 92,   speed: 16,   hitR: 2.3 },
-    { make: () => makeDoubleDecker(),    vertical: true,  fixed: 4,   from: 92,   to: -162, speed: 11.5, hitR: 3.4 },
-    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -162, to: 92,   speed: 13,   hitR: 2.3, offset: 0.5 },
-    { make: () => makeMinibus(0xc23a3a), vertical: false, fixed: -77, from: -90,  to: 88,   speed: 15,   hitR: 2.6 },
-    { make: () => makeTaxi(),            vertical: false, fixed: -35, from: 88,   to: -90,  speed: 14,   hitR: 2.3 },
-    { make: () => makeMinibus(0x2f9e5a), vertical: false, fixed: 101, from: -90,  to: 88,   speed: 14.5, hitR: 2.6 },
-    { make: () => makeTaxi(),            vertical: true,  fixed: -60, from: -158, to: 90,   speed: 14.5, hitR: 2.3 },
-    { make: () => makeDoubleDecker(),    vertical: true,  fixed: -63, from: 90,   to: -158, speed: 10.5, hitR: 3.4 },
+    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -232, to: 92,   speed: 16,   hitR: 2.3 },
+    { make: () => makeDoubleDecker(),    vertical: true,  fixed: 4,   from: 92,   to: -232, speed: 11.5, hitR: 3.4 },
+    { make: () => makeTaxi(),            vertical: true,  fixed: -4,  from: -232, to: 92,   speed: 13,   hitR: 2.3, offset: 0.5 },
+    { make: () => makeMinibus(0xc23a3a), vertical: false, fixed: -214, from: -96, to: 92,   speed: 15,   hitR: 2.6 },
+    { make: () => makeMinibus(0xc23a3a), vertical: false, fixed: -77, from: -96,  to: 92,   speed: 15,   hitR: 2.6 },
+    { make: () => makeTaxi(),            vertical: false, fixed: -35, from: 92,   to: -96,  speed: 14,   hitR: 2.3 },
+    { make: () => makeMinibus(0x2f9e5a), vertical: false, fixed: 101, from: -96,  to: 92,   speed: 14.5, hitR: 2.6 },
+    { make: () => makeTaxi(),            vertical: true,  fixed: -60, from: -228, to: 90,   speed: 14.5, hitR: 2.3 },
+    { make: () => makeDoubleDecker(),    vertical: true,  fixed: -63, from: 90,   to: -228, speed: 10.5, hitR: 3.4 },
     { make: () => makeDingDingTram(),    vertical: false, fixed: 246, from: -86,  to: 84,   speed: 8.5,  hitR: 3.0 },
   ];
   routes.forEach((r) => {
@@ -1528,6 +1543,8 @@ export function createWorld(scene, renderer = null) {
     tintables.roads.push(zebraM);
 
     const crossings = [
+      [0, -225, 15.6, 4], [0, -206.5, 15.6, 4],
+      [0, -182.5, 15.6, 4], [0, -165.5, 15.6, 4],
       [0, -140, 15.6, 4], [0, -121.5, 15.6, 4],
       [0, -89.5, 15.6, 4], [0, -70.5, 15.6, 4],
       [0, -47, 15.6, 4], [0, -29, 15.6, 4],
@@ -1535,7 +1552,7 @@ export function createWorld(scene, renderer = null) {
       [0, 44, 15.6, 4], [0, 60, 15.6, 4],
       [0, 88.5, 15.6, 4],
       [34, -80, 4, 12.6],  // DGJS School Crossing on Jordan Road!
-      [-62, 88.5, 11.6, 4], [-62, 16, 11.6, 4], [-62, -135, 11.6, 4],
+      [-62, 88.5, 11.6, 4], [-62, 16, 11.6, 4], [-62, -52, 11.6, 4], [-62, -135, 11.6, 4],
       [-28, -80, 4, 12.6],
       [-8, 246, 4, 12.6], [32, 246, 4, 12.6],
     ];
@@ -1567,14 +1584,18 @@ export function createWorld(scene, renderer = null) {
       swGeos.push(g);
     };
 
-    const nathanSegs = [[-166, -154], [-142, -120], [-107, -87], [-72.5, -44.5], [-31.5, 2.5], [13.5, 46.5], [57.5, 91]];
+    const nathanSegs = [[-235, -224], [-204.5, -181.5], [-166.5, -154.5], [-142, -120], [-107, -87], [-72.5, -44.5], [-31.5, 2.5], [13.5, 46.5], [57.5, 91]];
     for (const [z0, z1] of nathanSegs) {
       for (const side of [-1, 1]) {
         addSidewalkBox(side * 9.8, (z0 + z1) * 0.5, 3.5, z1 - z0);
       }
     }
-    // Jordan Rd sidewalks (leading directly to DGJS!) & Salisbury Rd / Des Voeux Rd sidewalks
-    for (const [x0, x1] of [[-55, -33], [-23, -9], [11.5, 53], [67, 90]]) {
+    // Mong Kok Argyle/Waterloo, Yau Ma Tei Public Sq/Kansu, Jordan Rd (DGJS!) & Salisbury Rd sidewalks!
+    for (const [x0, x1] of [[-55, -33], [-21, -9], [11.5, 21], [31, 53], [67, 92]]) {
+      addSidewalkBox((x0 + x1) * 0.5, -208.2, x1 - x0, 2.6);
+      addSidewalkBox((x0 + x1) * 0.5, -181.2, x1 - x0, 2.6);
+      addSidewalkBox((x0 + x1) * 0.5, -141.2, x1 - x0, 2.6);
+      addSidewalkBox((x0 + x1) * 0.5, -120.8, x1 - x0, 2.6);
       addSidewalkBox((x0 + x1) * 0.5, -88.0, x1 - x0, 2.8);
       addSidewalkBox((x0 + x1) * 0.5, -72.0, x1 - x0, 2.8);
       addSidewalkBox((x0 + x1) * 0.5, 90.2, x1 - x0, 2.6);
@@ -1642,35 +1663,21 @@ export function createWorld(scene, renderer = null) {
     addCollider(-44, -57, 10.6, 10.6);
   }
 
-  // Tin Hau Temple (油麻地天后廟)
+  // Temple Street Open-Air Claypot Rice Dai Pai Dong Tables (廟街煲仔飯大排檔, -28, -110)
   {
-    const g = new THREE.Group();
-    const red = new THREE.MeshStandardMaterial({ color: 0xa83232, roughness: 0.65 });
-    const roofM = new THREE.MeshStandardMaterial({ color: 0x286b4e, roughness: 0.55 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(12, 0.6, 9),
-      new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.9 }));
-    base.position.y = 0.3; g.add(base);
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(10, 4.4, 7), red);
-    hall.position.y = 2.8; hall.castShadow = true; g.add(hall);
-    for (const s of [-1, 1]) {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.25, 4.6), roofM);
-      slab.rotation.x = s * 0.42;
-      slab.position.set(0, 5.85, s * 2.05);
-      g.add(slab);
+    const redTable = new THREE.MeshStandardMaterial({ color: 0xc82b2b, roughness: 0.55 });
+    const stoolM = new THREE.MeshStandardMaterial({ color: 0x2868c8, roughness: 0.5 });
+    for (const [tx, tz] of [[-32.5, -109], [-23.5, -109], [-32.5, -106], [-23.5, -106]]) {
+      const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.72, 10), redTable);
+      tbl.position.set(tx, 0.36, tz);
+      scene.add(tbl);
+      for (let s = 0; s < 4; s++) {
+        const a = s * Math.PI * 0.5 + 0.4;
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.42, 8), stoolM);
+        st.position.set(tx + Math.cos(a) * 1.15, 0.21, tz + Math.sin(a) * 1.15);
+        scene.add(st);
+      }
     }
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.4, 0.5), roofM);
-    ridge.position.y = 6.75; g.add(ridge);
-    const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xdadada, transparent: true, opacity: 0.3 }));
-    smoke.position.set(3, 4, 4.4); g.add(smoke);
-    world.systems.add('decorative', (_dt, t) => {
-      smoke.position.y = 4 + ((t * 0.5) % 2.4);
-      smoke.material.opacity = 0.32 - ((t * 0.5) % 2.4) * 0.12;
-      smoke.scale.setScalar(1 + ((t * 0.5) % 2.4) * 0.45);
-    });
-    g.position.set(-44, 0, -96);
-    scene.add(g);
-    addCollider(-44, -96, 12.5, 9.5);
   }
 
   // Red Lanterns strung over Temple Street
@@ -1821,7 +1828,7 @@ export const CHEST_SPOTS = [
   { x: 22,   z: -6,   hint: '聖安德烈堂 St Andrew\u2019s Church', district: 'jordan' },
   { x: -28,  z: -60,  hint: '廟街夜市 Temple St Night Market', district: 'jordan' },
   { x: 18.5, z: -68,  hint: '佐敦站 Jordan MTR', district: 'jordan' },
-  // Expanded 8 (indices 16..23 — Grand 4-District HK Hunt!)
+  // Expanded 12 (indices 16..27 — Grand 28-Chest Yau Tsim Mong + Central HK Hunt!)
   { x: 34,   z: -84,  hint: '拔萃女小學 DGJS Campus', district: 'jordan' },
   { x: -52,  z: -127, hint: '舊油麻地警署 Yau Ma Tei Police Station', district: 'ymt' },
   { x: -72,  z: -115, hint: '油麻地果欄 Yau Ma Tei Fruit Market', district: 'ymt' },
@@ -1830,9 +1837,14 @@ export const CHEST_SPOTS = [
   { x: -8,   z: 237,  hint: '香港摩天輪 HK Observation Wheel', district: 'central' },
   { x: 14,   z: 255,  hint: '皇后像廣場及滙豐 Statue Sq & HSBC', district: 'central' },
   { x: 46,   z: 256,  hint: '中銀大廈 Bank of China Tower', district: 'central' },
+  { x: -11,  z: -194, hint: '旺角朗豪坊 Langham Place', district: 'mk' },
+  { x: 26,   z: -192, hint: '旺角女人街 Ladies\' Market', district: 'mk' },
+  { x: -73,  z: -54,  hint: '西九戲曲中心及高鐵站 Xiqu & HSR', district: 'jordan' },
+  { x: 70,   z: -15,  hint: '尖東香港科學館 HK Science Museum', district: 'tst' },
 ];
 
 export const STAR_SPOTS = [
+  [-8, -206], [16, -216], [26, -184], [-74, -64], [70, -24],
   [-18, -108], [-42, -125], [30, -80], [0, -95], [0, -60], [0, -20], [0, 30], [0, 70], [4, 90],
   [-28, -88], [-28, -52], [-45, -80], [25, -80], [55, -38],
   [-62, -20], [-62, 30], [-62, 70], [30, 8], [70, 8],
@@ -1844,9 +1856,12 @@ export const GIFT_SPOTS = [
   [6, -40], [-6, 15], [-50, 8], [35, -58], [-28, -70],
   [-62, 90], [20, 92], [70, 30], [-90, -55], [5, 122],
   [48, 8], [-40, -38], [28, -85], [-60, -128], [-22, 236], [42, 240],
+  [-10, -182], [32, -216],
 ];
 
 export const FOOD_STALLS = [
+  { x: 14,  z: -194, name: '旺角肥姐滷味鹵水 Mong Kok Skewers' },
+  { x: -24, z: -108, name: '廟街興記煲仔飯 Claypot Rice' },
   { x: -10, z: -52,  name: '蛋撻 Egg Tarts' },
   { x: 10,  z: 16,   name: '咖喱魚蛋 Curry Fishballs' },
   { x: -54, z: 60,   name: '雞蛋仔 Egg Waffles' },
@@ -1857,6 +1872,7 @@ export const FOOD_STALLS = [
 ];
 
 export const NPC_SPOTS = [
+  { x: -10, z: -202, variant: 'classic', fact: '歡迎嚟到旺角！隔離朗豪坊有全港最長嘅室內「通天梯」，對面通菜街就係熱鬧嘅女人街喇！' },
   { x: -38, z: -8,   variant: 'classic', fact: '你知道嗎？九龍公園以前係英軍威菲路軍營，而家湖入面住咗一大群粉紅色紅鸛！' },
   { x: 5,   z: 100,  variant: 'tall',    fact: '尖沙咀鐘樓有 44 米高，用紅磚同花崗岩起成，係舊九廣鐵路火車總站唯一留低嘅古蹟！' },
   { x: 3,   z: -76,  variant: 'curvy',   fact: '行過少少佐敦道一號就係我哋女拔校舍喇！記得試吓門口嘅手鈴音樂小遊戲呀！' },

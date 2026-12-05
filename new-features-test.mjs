@@ -66,8 +66,8 @@ try {
     variant: window.__dg.state.characterVariant,
     mpEnabled: window.__dg.multiplayer.enabled,
   }));
-  assert.equal(grandState.goal, 24);
-  assert.equal(grandState.totalChests, 24);
+  assert.equal(grandState.goal, 28);
+  assert.equal(grandState.totalChests, 28);
   assert.equal(grandState.timeMode, 'sunset');
   assert.equal(grandState.variant, 'curvy');
   assert.equal(grandState.mpEnabled, true);

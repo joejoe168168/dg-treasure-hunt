@@ -464,12 +464,13 @@ luckyCat.rotation.y = -Math.PI / 2.3;
 scene.add(luckyCat);
 let catRubbed = false;
 
-// ---------------- 4-Station MTR Tsuen Wan Line & Star Ferry Crossing ----------------
+// ---------------- 5-Station MTR Tsuen Wan Line & Star Ferry Crossing ----------------
 const MTR_STATIONS = [
   { x: 12, z: -68,  spawnX: 5,   spawnZ: -68,  name: '佐敦 Jordan' },
   { x: 12, z: 42,   spawnX: 5,   spawnZ: 42,   name: '尖沙咀 TST' },
   { x: -8, z: 254,  spawnX: -15, spawnZ: 254,  name: '中環 Central' },
   { x: 12, z: -140, spawnX: 5,   spawnZ: -140, name: '油麻地 Yau Ma Tei' },
+  { x: 12, z: -202, spawnX: 5,   spawnZ: -202, name: '旺角 Mong Kok' },
 ];
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText =
@@ -626,6 +627,7 @@ const PHOTO_SPOTS = [
   { x: 34,  z: -81, name: '拔萃女小學 DGJS Campus' },
   { x: -8,  z: 239, name: '香港摩天輪 Observation Wheel' },
   { x: 46,  z: 252, name: '中銀大廈 Bank of China Tower' },
+  { x: -9,  z: -194, name: '旺角朗豪坊 Langham Place' },
 ];
 const STAMP_DEFS = [
   { id: 'friend', emoji: '🐶', title: '新朋友',   hint: '摸摸九龍公園門口嘅小狗', done: '小狗跟住你喇！' },
@@ -1169,10 +1171,11 @@ $('full-map-canvas')?.addEventListener('click', (e) => {
   toast('📍 已在地圖設定導航標記！跟住金色光點前進！');
 });
 const SHUTTLE_SPOTS = {
-  dgjs:    { x: 34,  z: -82, label: '🏫 佐敦道一號拔萃女小學 DGJS' },
-  ymt:     { x: -52, z: -131, label: '🏮 舊油麻地警署及果欄 Yau Ma Tei' },
-  tst:     { x: -66, z: 106, label: '🕰️ 尖沙咀海濱鐘樓 TST Waterfront' },
-  central: { x: -24, z: 235, label: '🎡 中環海濱及摩天輪 Central Harbourfront' },
+  mk:      { x: -8,  z: -196, label: '🛍️ 旺角朗豪坊及女人街 Mong Kok' },
+  ymt:     { x: -52, z: -126, label: '🏮 舊油麻地警署及果欄 Yau Ma Tei' },
+  dgjs:    { x: 34,  z: -82,  label: '🏫 佐敦道一號拔萃女小學 DGJS' },
+  tst:     { x: -66, z: 106,  label: '🕰️ 尖沙咀海濱鐘樓 TST Waterfront' },
+  central: { x: -24, z: 235,  label: '🎡 中環海濱及摩天輪 Central Harbourfront' },
 };
 document.querySelectorAll('[data-shuttle]').forEach(btn => {
   btn.addEventListener('click', () => {

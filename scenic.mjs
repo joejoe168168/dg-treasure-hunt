@@ -16,6 +16,8 @@ const VIEWS = [
   { name: 'shot-j-yau-ma-tei', cam: [-36, 13, -108], look: [-60, 5, -134] },
   { name: 'shot-k-sunset-harbour', cam: [-30, 16, 108], look: [0, 18, 260], mode: 'sunset' },
   { name: 'shot-m-nathan-jordan', cam: [0, 11, 4], look: [0, 6, -85] },
+  { name: 'shot-n-mong-kok', cam: [0, 15, -166], look: [-6, 12, -216] },
+  { name: 'shot-o-west-kowloon', cam: [-60, 14, -36], look: [-90, 8, -60] },
 ];
 
 const b = await puppeteer.launch({

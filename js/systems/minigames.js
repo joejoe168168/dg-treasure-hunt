@@ -22,6 +22,8 @@ const LANDMARK_CLUES = [
   { place: '香港太空館 Space Museum', clue: '尖沙咀海旁著名的白色半蛋形天象廳建築' },
   { place: '1881 Heritage', clue: '前身為水警總部，設有每日報時給船隻的圓形時間球塔' },
   { place: 'K11 MUSEA', clue: '位於維港文化匯，外牆鋪滿垂直綠化植物牆的海濱藝術館商場' },
+  { place: '旺角朗豪坊 Langham Place', clue: '位於旺角心臟地帶，設有全港著名室內「通天梯」及星空天幕圓頂' },
+  { place: '西九戲曲中心 Xiqu Centre', clue: '位於西九文化區東面入口，外形猶如拉開舞台帷幕的中國傳統彩燈' },
 ];
 
 export class MiniGameManager {

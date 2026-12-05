@@ -479,7 +479,7 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
   display: block; margin: 0 auto 10px;
 }
 .map-legend { font-size: 12px; color: #5b6594; margin-bottom: 10px; font-weight: 600; }
-.district-shuttle-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.district-shuttle-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
 .shuttle-btn {
   padding: 8px 4px; border-radius: 10px; border: 2px solid #c9d2f2;
   background: #eef2ff; color: var(--dg-blue); font-weight: 800; font-size: 12px; cursor: pointer;
