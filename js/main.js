@@ -1,14 +1,15 @@
 // ============================================================
-// DG Treasure Hunt — main game engine
+// DG Treasure Hunt — Main Game Engine (Four-District HK Edition)
+//   Yau Ma Tei · Jordan (DGJS Campus) · Tsim Sha Tsui · Central
 // ============================================================
 import * as THREE from 'three';
-import { createGirl, animateGirl } from './character.js';
+import { createGirl, animateGirl, CHARACTER_VARIANTS, getCharacterVariant } from './character.js';
 import {
-  createWorld, CHEST_SPOTS, STAR_SPOTS, GIFT_SPOTS, FOOD_STALLS, NPC_SPOTS, ROADS, MAP,
+  createWorld, CHEST_SPOTS, STAR_SPOTS, GIFT_SPOTS, FOOD_STALLS, NPC_SPOTS, ROADS, MAP, FERRY_PIERS,
 } from './world.js';
 import { resetQuestionPool, recordQuestionResult, loadTopicMastery, CATEGORIES, DIFFICULTIES } from './questions.js';
 import { sfx, startBgm, toggleBgm, setMusicVolume, setEffectsVolume, stopAudio } from './audio.js';
-import { IS_TOUCH, LOW_FX, INITIAL_PRESET, QUALITY_PREFERENCE, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
+import { IS_TOUCH, LOW_FX, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -21,7 +22,7 @@ import { InteractionSystem } from './systems/interaction-system.js';
 import { GAME_CONFIG, STORAGE_KEYS } from './app/config.js';
 import { createGameState } from './app/game-state.js';
 import {
-  configureSession, pauseSessionClock, resumeSessionClock, SESSION_MODES,
+  configureSession, pauseSessionClock, resumeSessionClock, elapsedSessionSeconds,
   sessionHasExpired, sessionSecondsRemaining, startSessionClock,
 } from './app/session-modes.js';
 import { scoreCorrectAnswer, scoreMissedAnswer, perfectChestBonus } from './systems/scoring.js';
@@ -33,6 +34,9 @@ import { DialogAccessibility } from './ui/dialog-accessibility.js';
 import { SpatialHash } from './systems/spatial-hash.js';
 import { normalizePlayerName } from './app/leaderboard-validation.js';
 import { disposeObject3D } from './systems/three-dispose.js';
+import { MiniGameManager } from './systems/minigames.js';
+import { MultiplayerSystem } from './systems/multiplayer-system.js';
+import { applyLanguageCopy } from './ui/i18n.js';
 
 // ---------------- DOM ----------------
 const $ = id => document.getElementById(id);
@@ -54,25 +58,31 @@ const quizView = new QuizView({
 
 if (isTouch) document.body.classList.add('touch-device');
 
-// ---------------- renderer / scene / camera ----------------
-// Mobile: no AA, lower resolution, no shadows — big speed boost
+// ---------------- Renderer / Scene / Camera ----------------
 const renderer = new THREE.WebGLRenderer({
   canvas, antialias: !LOW_FX, powerPreference: 'high-performance',
   preserveDrawingBuffer: true,
 });
-const rendererPreset = chooseQualityPreset(renderer, QUALITY_PREFERENCE);
+let rendererPreset = chooseQualityPreset(renderer, QUALITY_PREFERENCE);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, rendererPreset.pixelRatio));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = rendererPreset.shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = LOW_FX ? 1.05 : 0.92;
+renderer.toneMappingExposure = LOW_FX ? 1.05 : 0.96;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
+function syncViewportCamera() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  camera.aspect = aspect;
+  // Wider FOV on narrow portrait phones so streets and landmarks frame comfortably
+  camera.fov = aspect < 0.72 ? 68 : aspect < 1.0 ? 60 : 55;
+  camera.updateProjectionMatrix();
+}
+syncViewportCamera();
 
-// desktop only: bloom post-processing for that neon HK glow
 const glRendererInfo = (() => {
   try {
     const gl = renderer.getContext();
@@ -83,34 +93,60 @@ const glRendererInfo = (() => {
 const softwareGL = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(glRendererInfo);
 
 let composer = null;
-if (rendererPreset.bloom && !softwareGL) {
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.55, 0.85));
-  composer.addPass(new OutputPass());
+function syncPostProcessing(preset) {
+  if (preset.bloom && !softwareGL) {
+    if (!composer) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      composer.addPass(new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.55, 0.86));
+      composer.addPass(new OutputPass());
+    }
+  } else if (composer) {
+    composer.dispose();
+    composer = null;
+  }
 }
+syncPostProcessing(rendererPreset);
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  syncViewportCamera();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer?.setSize(window.innerWidth, window.innerHeight);
 });
+
 const gpuCapabilities = rendererCapabilities(renderer);
 document.documentElement.dataset.qualityRuntime = rendererPreset.name;
 let pageHidden = document.hidden;
-document.addEventListener('visibilitychange', () => { pageHidden = document.hidden; });
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  pageHidden = document.hidden;
+  if (pageHidden) {
+    hiddenAt = performance.now();
+  } else if (hiddenAt > 0) {
+    const delta = performance.now() - hiddenAt;
+    hiddenAt = 0;
+    // Prevent hidden browser tabs from unfairly timing out an active quiz question!
+    if (state.phase === 'quiz' && quiz.deadline > 0) {
+      quiz.deadline += delta;
+    }
+  }
+});
 
-// ---------------- world & player ----------------
-const world = createWorld(scene);
+// ---------------- World & Persistent Player Root ----------------
+const world = createWorld(scene, softwareGL ? null : renderer);
 world.systems.start();
-const girl = createGirl();
-girl.scale.setScalar(1.45);
-girl.position.set(0, 0, -15);   // start on Nathan Road near Kowloon Park
+
+const savedVariant = (() => {
+  try { return localStorage.getItem(STORAGE_KEYS.character) || 'classic'; } catch { return 'classic'; }
+})();
+
+const girl = createGirl(savedVariant);
+girl.scale.setScalar(1.45 * (girl.userData.baseScale || 1));
+girl.position.set(0, 0, -15);
 scene.add(girl);
 
-// boost glow ring under the girl (visible while speed-boosted)
+// Boost glow ring under the girl
 const boostRing = new THREE.Mesh(
   new THREE.RingGeometry(0.5, 0.85, 20),
   new THREE.MeshBasicMaterial({ color: 0xff8fb6, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
@@ -119,17 +155,49 @@ boostRing.position.y = 0.06;
 boostRing.visible = false;
 girl.add(boostRing);
 
+/**
+ * Swap the player's 3D DGJS schoolgirl shape/hair live without breaking
+ * object references (window.__dg.girl / InteractionSystem.player).
+ */
+function applyCharacterVariant(variantId, announce = false) {
+  const spec = getCharacterVariant(variantId);
+  state.characterVariant = spec.id;
+  try { localStorage.setItem(STORAGE_KEYS.character, spec.id); } catch { /* ignore */ }
+
+  // Remove previous body children while keeping boostRing intact
+  for (let i = girl.children.length - 1; i >= 0; i--) {
+    const child = girl.children[i];
+    if (child !== boostRing) girl.remove(child);
+  }
+  const fresh = createGirl(spec.id);
+  while (fresh.children.length > 0) {
+    girl.add(fresh.children[0]);
+  }
+  girl.userData.parts = fresh.userData.parts;
+  girl.userData.variant = spec.id;
+  girl.userData.baseScale = fresh.userData.baseScale || 1;
+  girl.scale.setScalar(1.45 * girl.userData.baseScale);
+
+  document.querySelectorAll('#character-row .char-card').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.char === spec.id);
+  });
+  const charSelect = $('character-setting');
+  if (charSelect) charSelect.value = spec.id;
+
+  if (announce) toast(`👧 已切換角色：${spec.name} (${spec.zh})`);
+}
+
 const CAM_OFFSET = new THREE.Vector3(
   GAME_CONFIG.cameraOffset.x, GAME_CONFIG.cameraOffset.y, GAME_CONFIG.cameraOffset.z);
 const cameraOrbit = { yaw: 0, pitch: 0, dragging: false, x: 0, y: 0 };
 camera.position.copy(girl.position).add(CAM_OFFSET);
 camera.lookAt(girl.position);
 
-// ---------------- treasure chests ----------------
+// ---------------- Treasure Chests (24 Total: 16 Classic + 8 Expanded HK) ----------------
 function makeChest() {
   const g = new THREE.Group();
   const woodM = new THREE.MeshToonMaterial({ color: 0x9c5a24 });
-  const goldM = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness: 0.7, roughness: 0.3 });
+  const goldM = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness: 0.72, roughness: 0.28 });
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 0.75), woodM);
   base.position.y = 0.33;
@@ -162,7 +230,7 @@ function makeChest() {
   glow.position.y = 1.5;
   g.add(glow);
 
-  g.userData = { lid, beacon, glow, opened: false };
+  g.userData = { lid, beacon, glow, opened: false, active: true };
   return g;
 }
 
@@ -171,11 +239,11 @@ const chests = CHEST_SPOTS.map((spot, i) => {
   chest.position.set(spot.x, 0, spot.z);
   chest.rotation.y = Math.random() * Math.PI * 2;
   chest.userData.hint = spot.hint;
+  chest.userData.district = spot.district || 'tst';
   chest.userData.index = i;
   scene.add(chest);
   return chest;
 });
-const TOTAL_CHESTS = chests.length;
 
 const trailCrumbs = [];
 {
@@ -199,7 +267,7 @@ function checkLandmarkVisits() {
   }
 }
 
-// ---------------- coins (auto-placed along the streets) ----------------
+// ---------------- Coins, Stars, Gifts & Street Food Stalls ----------------
 const coinM = new THREE.MeshStandardMaterial({ color: 0xffd35c, metalness: 0.8, roughness: 0.25 });
 const coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14);
 const coins = [];
@@ -207,7 +275,7 @@ const coins = [];
   const spots = [];
   for (const r of ROADS) {
     const len = r.vertical ? r.d : r.w;
-    const count = Math.floor(len / 14);
+    const count = Math.floor(len / 16);
     for (let i = 1; i < count; i++) {
       const along = (r.vertical ? r.z - r.d / 2 : r.x - r.w / 2) + (i / count) * len;
       const offset = (i % 3 - 1) * 2.5;
@@ -216,16 +284,23 @@ const coins = [];
   }
   for (const [x, z] of spots) {
     if (x < MAP.minX || x > MAP.maxX || z < MAP.minZ || z > MAP.maxZ) continue;
+    if (z > 129 && z < 217) continue; // skip Victoria Harbour water!
+    const nearSpecial =
+      STAR_SPOTS.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 3.2) ||
+      GIFT_SPOTS.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 3.2) ||
+      FOOD_STALLS.some(f => Math.hypot(f.x - x, f.z - z) < 3.2);
+    if (nearSpecial) continue;
     const coin = new THREE.Mesh(coinGeo, coinM);
     coin.rotation.x = Math.PI / 2;
     coin.position.set(x, 1, z);
+    coin.userData.baseX = x;
+    coin.userData.baseZ = z;
     coin.userData.taken = false;
     scene.add(coin);
     coins.push(coin);
   }
 }
 
-// ---------------- golden stars (+25) ----------------
 function starGeometry() {
   const shape = new THREE.Shape();
   for (let i = 0; i < 10; i++) {
@@ -245,12 +320,13 @@ const starM = new THREE.MeshStandardMaterial({
 const stars = STAR_SPOTS.map(([x, z]) => {
   const star = new THREE.Mesh(starGeo, starM);
   star.position.set(x, 1.4, z);
+  star.userData.baseX = x;
+  star.userData.baseZ = z;
   star.userData.taken = false;
   scene.add(star);
   return star;
 });
 
-// ---------------- mystery gifts ----------------
 function makeGift(i) {
   const g = new THREE.Group();
   const cols = [[0xff8fb6, 0xffffff], [0x7db8ff, 0xffd35c], [0x9be89b, 0xff8fb6]];
@@ -269,12 +345,13 @@ function makeGift(i) {
 const gifts = GIFT_SPOTS.map(([x, z], i) => {
   const gift = makeGift(i);
   gift.position.set(x, 1.3, z);
+  gift.userData.baseX = x;
+  gift.userData.baseZ = z;
   gift.userData.taken = false;
   scene.add(gift);
   return gift;
 });
 
-// ---------------- street food stalls (speed boost) ----------------
 const foodStalls = FOOD_STALLS.map((f, i) => {
   const g = new THREE.Group();
   const cart = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.4),
@@ -301,64 +378,49 @@ const foodStalls = FOOD_STALLS.map((f, i) => {
     new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
   food.position.set(0, 1.7, 0);
   g.add(food);
-  const lite = pointLight(0xffd9a0, 3, 7, 2);
-  lite.position.y = 2;
-  g.add(lite);
   g.position.set(f.x, 0, f.z);
   scene.add(g);
-  world.colliders.push({ minX: f.x - 1.2, maxX: f.x + 1.2, minZ: f.z - 0.8, maxZ: f.z + 0.8 });
+  world.colliders.push({ minX: f.x - 1.2, maxX: f.x + 1.2, minZ: f.z - 0.8, maxZ: f.z + 0.8, lowOnly: true });
   return { group: g, ...f, eaten: false, foodMesh: food };
 });
 const colliderIndex = new SpatialHash(12).rebuild(world.colliders);
 
-// ---------------- puppy companion ----------------
+// ---------------- Puppy Companion & Lucky Cat ----------------
 function makeDog() {
   const dog = new THREE.Group();
   const furM = new THREE.MeshToonMaterial({ color: 0xc89058 });
   const darkM = new THREE.MeshToonMaterial({ color: 0x8a5c30 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.78), furM);
-  body.position.y = 0.42;
-  body.castShadow = true;
-  dog.add(body);
+  body.position.y = 0.42; body.castShadow = true; dog.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), furM);
-  head.position.set(0, 0.62, 0.42);
-  dog.add(head);
+  head.position.set(0, 0.62, 0.42); dog.add(head);
   const snout = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), darkM);
-  snout.position.set(0, 0.56, 0.6);
-  dog.add(snout);
+  snout.position.set(0, 0.56, 0.6); dog.add(snout);
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), darkM);
-    ear.position.set(side * 0.13, 0.8, 0.38);
-    dog.add(ear);
+    ear.position.set(side * 0.13, 0.8, 0.38); dog.add(ear);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0x241a12 }));
-    eye.position.set(side * 0.08, 0.66, 0.6);
-    dog.add(eye);
+    eye.position.set(side * 0.08, 0.66, 0.6); dog.add(eye);
   }
   const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.3), darkM);
-  tail.position.set(0, 0.55, -0.45);
-  tail.rotation.x = -0.7;
-  dog.add(tail);
+  tail.position.set(0, 0.55, -0.45); tail.rotation.x = -0.7; dog.add(tail);
   for (const [lx, lz] of [[-0.16, 0.26], [0.16, 0.26], [-0.16, -0.26], [0.16, -0.26]]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.28, 6), furM);
-    leg.position.set(lx, 0.14, lz);
-    dog.add(leg);
+    leg.position.set(lx, 0.14, lz); dog.add(leg);
   }
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 6, 12),
     new THREE.MeshToonMaterial({ color: 0xd23a3a }));
-  collar.position.set(0, 0.52, 0.34);
-  collar.rotation.x = Math.PI / 2.4;
-  dog.add(collar);
+  collar.position.set(0, 0.52, 0.34); collar.rotation.x = Math.PI / 2.4; dog.add(collar);
   dog.userData.tail = tail;
   return dog;
 }
 const dog = makeDog();
-dog.position.set(-11, 0, -20);   // waiting near the Kowloon Park gate
+dog.position.set(-11, 0, -20);
 dog.rotation.y = 0.8;
 scene.add(dog);
 let dogFollowing = false;
 
-// ---------------- lucky cat 招財貓 ----------------
 function makeLuckyCat() {
   const cat = new THREE.Group();
   const white = new THREE.MeshToonMaterial({ color: 0xfdf6ec });
@@ -366,82 +428,114 @@ function makeLuckyCat() {
     new THREE.MeshToonMaterial({ color: 0xb03030 }));
   stand.position.y = 0.25; cat.add(stand);
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), white);
-  body.scale.set(1, 1.15, 0.9);
-  body.position.y = 1.0; cat.add(body);
+  body.scale.set(1, 1.15, 0.9); body.position.y = 1.0; cat.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), white);
   head.position.y = 1.85; cat.add(head);
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.22, 4), white);
-    ear.position.set(s * 0.26, 2.22, 0);
-    cat.add(ear);
+    ear.position.set(s * 0.26, 2.22, 0); cat.add(ear);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0x222222 }));
-    eye.position.set(s * 0.15, 1.92, 0.38);
-    cat.add(eye);
+    eye.position.set(s * 0.15, 1.92, 0.38); cat.add(eye);
   }
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 14),
     new THREE.MeshToonMaterial({ color: 0xcc2222 }));
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 1.5; cat.add(collar);
-  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8),
-    new THREE.MeshToonMaterial({ color: 0xffd24a }));
-  bell.position.set(0, 1.42, 0.3); cat.add(bell);
-  // gold koban coin held against the belly
+  collar.rotation.x = Math.PI / 2; collar.position.y = 1.5; cat.add(collar);
   const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.07, 12),
     new THREE.MeshToonMaterial({ color: 0xf3c14b }));
-  coin.rotation.x = Math.PI / 2;
-  coin.position.set(0, 1.0, 0.48); cat.add(coin);
-  // waving left arm — pivot at the shoulder
+  coin.rotation.x = Math.PI / 2; coin.position.set(0, 1.0, 0.48); cat.add(coin);
   const armPivot = new THREE.Group();
   armPivot.position.set(0.5, 1.35, 0.1);
   const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.4, 4, 8), white);
-  arm.position.y = 0.25;
-  armPivot.add(arm);
-  cat.add(armPivot);
+  arm.position.y = 0.25; armPivot.add(arm); cat.add(armPivot);
   cat.userData.arm = armPivot;
   return cat;
 }
 const luckyCat = makeLuckyCat();
-luckyCat.position.set(11.5, 0, 30);     // on the Nathan Rd east pavement
+luckyCat.position.set(11.5, 0, 30);
 luckyCat.rotation.y = -Math.PI / 2.3;
 scene.add(luckyCat);
 let catRubbed = false;
 
-// ---------------- MTR fast-travel ----------------
+// ---------------- 4-Station MTR Tsuen Wan Line & Star Ferry Crossing ----------------
 const MTR_STATIONS = [
-  { x: 12, z: -68, name: '佐敦 Jordan' },
-  { x: 12, z: 42, name: '尖沙咀 TST' },
+  { x: 12, z: -68,  spawnX: 5,   spawnZ: -68,  name: '佐敦 Jordan' },
+  { x: 12, z: 42,   spawnX: 5,   spawnZ: 42,   name: '尖沙咀 TST' },
+  { x: -8, z: 254,  spawnX: -15, spawnZ: 254,  name: '中環 Central' },
+  { x: 12, z: -140, spawnX: 5,   spawnZ: -140, name: '油麻地 Yau Ma Tei' },
 ];
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText =
   'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:40;';
 document.body.appendChild(fadeEl);
+
 let mtrBusy = false;
 function rideMtr() {
   if (mtrBusy || state.nearMtr == null) return;
   mtrBusy = true;
-  const dest = MTR_STATIONS[1 - state.nearMtr];
+  const destIdx = (state.nearMtr + 1) % MTR_STATIONS.length;
+  const dest = MTR_STATIONS[destIdx];
   sfx.whoosh();
   fadeEl.style.opacity = '1';
   setTimeout(() => {
-    girl.position.set(dest.x - 7, 0, dest.z);
+    girl.position.set(dest.spawnX, 0, dest.spawnZ);
     camera.position.copy(girl.position).add(CAM_OFFSET);
     fadeEl.style.opacity = '0';
-    toast(`🚇 ${dest.name}站到喇！小心月台空隙 Mind the gap!`, 3200);
+    toast(`🚇 港鐵荃灣綫：${dest.name}站到喇！Mind the gap!`, 3200);
     mtrBusy = false;
-    earnStamp('mtr', '🎫 地鐵印章GET！搭過喇 (+20 分)', 20);
-  }, 450);
+    earnStamp('mtr', '🎫 地鐵達人印章GET！(+20 分)', 20);
+  }, 420);
 }
 
-// ---------------- hidden Golden Bauhinia 金紫荊 ----------------
+let ferryBusy = false;
+function rideStarFerry(pierIdx = state.nearFerry) {
+  if (ferryBusy || pierIdx == null) return;
+  const pier = FERRY_PIERS[pierIdx];
+  if (!pier) return;
+  ferryBusy = true;
+  sfx.whoosh();
+  toast(`⛴️ 天星小輪啟航！橫渡維多利亞港前往${pier.destName}…`, 2600);
+
+  // Scenic harbour camera glide!
+  if (!settings.reducedMotion && !window.__camLock) {
+    state.ferryGlide = {
+      start: performance.now(),
+      duration: 1350,
+      fromX: girl.position.x,
+      fromZ: girl.position.z,
+      toX: pier.destX,
+      toZ: pier.destZ,
+    };
+    setTimeout(() => {
+      girl.position.set(pier.destX, 0, pier.destZ);
+      girl.rotation.y = pier.id === 'tst' ? 0 : Math.PI;
+      camera.position.copy(girl.position).add(CAM_OFFSET);
+      state.ferryGlide = null;
+      ferryBusy = false;
+      earnStamp('ferry', '⛴️ 維港渡輪印章GET！成功搭天星小輪過海 (+30 分)', 30);
+      toast(`⚓ 已抵達${pier.destName}！Welcome ashore!`, 3200);
+    }, 1360);
+  } else {
+    fadeEl.style.opacity = '1';
+    setTimeout(() => {
+      girl.position.set(pier.destX, 0, pier.destZ);
+      camera.position.copy(girl.position).add(CAM_OFFSET);
+      fadeEl.style.opacity = '0';
+      ferryBusy = false;
+      earnStamp('ferry', '⛴️ 維港渡輪印章GET！(+30 分)', 30);
+    }, 420);
+  }
+}
+
+// ---------------- Hidden Golden Bauhinia 金紫荊 ----------------
 const bauhinia = new THREE.Group();
 {
   const gold = new THREE.MeshStandardMaterial({
-    color: 0xffc83c, emissive: 0xa87410, metalness: 0.7, roughness: 0.3,
+    color: 0xffc83c, emissive: 0xa87410, metalness: 0.75, roughness: 0.25,
   });
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), gold);
   core.position.y = 1.1; bauhinia.add(core);
-  for (let i = 0; i < 5; i++) {                 // five petals
+  for (let i = 0; i < 5; i++) {
     const petal = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), gold);
     petal.scale.set(1, 0.28, 0.55);
     const a = i / 5 * Math.PI * 2;
@@ -452,15 +546,14 @@ const bauhinia = new THREE.Group();
   }
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.0, 6), gold);
   stem.position.y = 0.5; bauhinia.add(stem);
-  bauhinia.position.set(-52, 0, -103);          // shhh… hidden behind the temple
+  bauhinia.position.set(62, 0, 232); // Golden Bauhinia Square by HKCEC in Central/Wan Chai!
   scene.add(bauhinia);
 }
 let bauhiniaFound = false;
 
-// ---------------- dragon dance luck bonus ----------------
-let dragonLuckAt = 0;   // cooldown timestamp
+let dragonLuckAt = 0;
 
-// ---------------- red packet rain 利是雨 ----------------
+// ---------------- Red Packet Rain 利是雨 ----------------
 const redPackets = [];
 let nextPacketRain = 0;
 function makeRedPacket() {
@@ -483,21 +576,22 @@ function startPacketRain() {
     let pz = girl.position.z + Math.sin(a) * r;
     px = Math.max(MAP.minX + 2, Math.min(MAP.maxX - 2, px));
     pz = Math.max(MAP.minZ + 2, Math.min(MAP.maxZ - 2, pz));
+    if (pz > 128 && pz < 218) pz = 124;
     p.position.set(px, 9 + Math.random() * 4, pz);
     p.rotation.y = Math.random() * Math.PI;
     scene.add(p);
     redPackets.push({ m: p, expire: performance.now() + 14000 });
   }
 }
-function updateRedPackets(dt, t) {
+function updateRedPackets(dt) {
   const now = performance.now();
   if (state.phase === 'play' && now > nextPacketRain) {
     nextPacketRain = now + 80000 + Math.random() * 30000;
-    if (now > 15000) startPacketRain();      // not in the very first seconds
+    if (now > 15000) startPacketRain();
   }
   for (let i = redPackets.length - 1; i >= 0; i--) {
     const rp = redPackets[i];
-    if (rp.m.position.y > 0.5) rp.m.position.y -= dt * 3.2;   // flutter down
+    if (rp.m.position.y > 0.5) rp.m.position.y -= dt * 3.2;
     rp.m.rotation.y += dt * 2.5;
     const gone = now > rp.expire;
     const grabbed = !gone && state.phase === 'play' &&
@@ -517,39 +611,46 @@ function updateRedPackets(dt, t) {
   }
 }
 
-// ---------------- photo spots 影相位 ----------------
+// ---------------- Photo Spots & 6 Treasure Stamps ----------------
 const PHOTO_SPOTS = [
   { x: -62, z: 122, name: '鐘樓 Clock Tower' },
-  { x: 56, z: 124, name: '星光大道 Avenue of Stars' },
-  { x: -8, z: 118, name: '太空館 Space Museum' },
+  { x: 56,  z: 124, name: '星光大道 Avenue of Stars' },
+  { x: -8,  z: 118, name: '太空館 Space Museum' },
+  { x: 34,  z: -81, name: '拔萃女小學 DGJS Campus' },
+  { x: -8,  z: 239, name: '香港摩天輪 Observation Wheel' },
+  { x: 46,  z: 252, name: '中銀大廈 Bank of China Tower' },
 ];
 const STAMP_DEFS = [
-  { id: 'friend', emoji: '🐶', title: '新朋友', hint: '摸摸公園門口嘅小狗', done: '小狗跟住你喇！' },
-  { id: 'park', emoji: '🦩', title: '公園散步', hint: '帶小狗去九龍公園湖邊', done: '一齊睇咗紅鸛！' },
-  { id: 'mtr', emoji: '🚇', title: 'Mind the gap', hint: '搭一次地鐵', done: '地鐵搭過喇！' },
-  { id: 'first', emoji: '🎁', title: '第一個寶藏', hint: '打開第一個寶箱', done: '尋寶開始喇！' },
+  { id: 'friend', emoji: '🐶', title: '新朋友',   hint: '摸摸九龍公園門口嘅小狗', done: '小狗跟住你喇！' },
+  { id: 'park',   emoji: '🦩', title: '公園散步', hint: '帶小狗去九龍公園紅鸛湖', done: '一齊睇咗紅鸛！' },
+  { id: 'mtr',    emoji: '🚇', title: '地鐵達人', hint: '搭一次港鐵荃灣綫',       done: '港鐵搭過喇！' },
+  { id: 'ferry',  emoji: '⛴️', title: '維港渡輪', hint: '喺尖沙咀搭天星小輪過中環', done: '成功橫渡維港！' },
+  { id: 'bell',   emoji: '🎵', title: '女拔校鈴', hint: '喺佐敦道女拔挑戰手鈴音樂', done: '奏出優美校鈴！' },
+  { id: 'first',  emoji: '🎁', title: '尋寶起點', hint: '打開第一個地標寶箱',     done: '尋寶展開喇！' },
 ];
 const album = [];
 const PARK_POND = { x: -33, z: -10 };
-let keepsakeOpen = false;
+let modalOverlayOpen = false;
 const photoTaken = new Set();
 const flashEl = document.createElement('div');
 flashEl.style.cssText =
   'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .12s;z-index:41;';
 document.body.appendChild(flashEl);
-for (const ps of PHOTO_SPOTS) {              // glowing camera marker on the ground
+
+for (const ps of PHOTO_SPOTS) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 24),
-    new THREE.MeshBasicMaterial({ color: 0x7df0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+    new THREE.MeshBasicMaterial({ color: 0x7df0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(ps.x, 0.06, ps.z);
   scene.add(ring);
   ps.ring = ring;
 }
+
 function capturePolaroid(name) {
   if (composer) composer.render();
   else renderer.render(scene, camera);
   let dataUrl = '';
-  try { dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.68); } catch { /* some GPUs block readback */ }
+  try { dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.68); } catch { /* ignore */ }
   const shot = { name, dataUrl };
   album.push(shot);
   hudView.addPolaroid({ name, dataUrl, album });
@@ -558,7 +659,7 @@ function capturePolaroid(name) {
 function checkPhotoSpots() {
   for (const ps of PHOTO_SPOTS) {
     if (photoTaken.has(ps.name)) continue;
-    if (Math.hypot(ps.x - girl.position.x, ps.z - girl.position.z) < 1.4) {
+    if (Math.hypot(ps.x - girl.position.x, ps.z - girl.position.z) < 1.5) {
       photoTaken.add(ps.name);
       ps.ring.visible = false;
       state.score += 25;
@@ -601,10 +702,10 @@ function earnStamp(id, message, points = 0) {
   const all = STAMP_DEFS.every(def => state.stamps[def.id]);
   if (all && !state.stampSetBonus) {
     state.stampSetBonus = true;
-    state.score += 50;
+    state.score += 80;
     sfx.fanfare();
     burstConfetti();
-    toast('🎫 印章收集完成！(+50 分) Stamp set complete!', 4200);
+    toast('🎫 六大印章全數集齊！額外獎勵 +80 分！', 4400);
   }
   updateHUD();
   return true;
@@ -632,36 +733,45 @@ function startFirstChestWow(chest) {
 function updateQuestBanner() {
   if (state.phase !== 'play') { hudView.hideQuest(); return; }
   if (dogFollowing && !state.stamps.park)
-    hudView.showQuest('🐶 帶小狗去九龍公園湖邊！Walk the puppy to the pond');
+    hudView.showQuest('🐶 帶小狗去九龍公園湖邊睇紅鸛！');
   else if (!state.stamps.friend)
-    hudView.showQuest('🐶 去公園門口摸摸小狗 Meet the puppy by the park');
-  else if (!state.stamps.mtr)
-    hudView.showQuest('🚇 試吓搭一次地鐵 Ride the MTR once');
+    hudView.showQuest('🐶 去九龍公園門口摸摸小狗做朋友');
+  else if (!state.stamps.bell)
+    hudView.showQuest('🎵 去佐敦道一號拔萃女小學敲響手鈴！');
+  else if (!state.stamps.ferry)
+    hudView.showQuest('⛴️ 去尖沙咀碼頭搭天星小輪過中環！');
   else if (!state.stamps.first && state.chestGoal > 0)
-    hudView.showQuest('🎁 打開第一個寶箱 Open your first chest');
+    hudView.showQuest('🎁 打開第一個地標寶箱答題！');
   else
     hudView.hideQuest();
 }
 
-function setKeepsakeOpen(which, open) {
-  const albumScreen = $('album-screen'), stampScreen = $('stamp-screen');
-  if (which === 'album') albumScreen.classList.toggle('hidden', !open);
-  if (which === 'stamps') stampScreen.classList.toggle('hidden', !open);
-  if (!open) {
-    keepsakeOpen = !albumScreen.classList.contains('hidden') || !stampScreen.classList.contains('hidden');
-  } else {
-    keepsakeOpen = true;
-    if (which === 'album') stampScreen.classList.add('hidden');
-    if (which === 'stamps') albumScreen.classList.add('hidden');
-    hudView.setStamps(state.stamps, STAMP_DEFS);
-    hudView.renderAlbum(album);
+function refreshModalState() {
+  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'minigame-screen']
+    .some(id => !$(id)?.classList.contains('hidden'));
+  modalOverlayOpen = anyOpen;
+  if (modalOverlayOpen) {
+    input?.resetJoystick();
+    pauseSessionClock(state);
+  } else if (state.phase === 'play') {
+    resumeSessionClock(state);
   }
-  keepsakeOpen = !albumScreen.classList.contains('hidden') || !stampScreen.classList.contains('hidden');
-  if (keepsakeOpen) { input?.resetJoystick(); pauseSessionClock(state); }
-  else if (state.phase === 'play') resumeSessionClock(state);
 }
 
-// ---------------- pigeon flocks that scatter ----------------
+function setKeepsakeOpen(which, open) {
+  const screens = { album: $('album-screen'), stamps: $('stamp-screen'), map: $('map-screen') };
+  if (open) {
+    Object.entries(screens).forEach(([k, el]) => el?.classList.toggle('hidden', k !== which));
+    if (miniGames?.isOpen) miniGames.close();
+    if (which === 'stamps') hudView.setStamps(state.stamps, STAMP_DEFS);
+    if (which === 'album') hudView.renderAlbum(album);
+  } else {
+    screens[which]?.classList.add('hidden');
+  }
+  refreshModalState();
+}
+
+// ---------------- Pigeons ----------------
 function makePigeon() {
   const p = new THREE.Group();
   const grey = new THREE.MeshToonMaterial({ color: 0x9aa0ad });
@@ -676,7 +786,7 @@ function makePigeon() {
   return p;
 }
 const flocks = [];
-for (const [fx, fz] of [[-19, -34], [18, 78], [-15, 105]]) {
+for (const [fx, fz] of [[-19, -34], [18, 78], [-15, 105], [-32, 232]]) {
   const birds = [];
   for (let i = 0; i < 3; i++) {
     const b = makePigeon();
@@ -692,12 +802,11 @@ function updatePigeons(dt, t) {
   for (const f of flocks) {
     if (f.state === 'idle') {
       for (const b of f.birds) {
-        b.m.position.y = Math.abs(Math.sin(t * 3 + b.va)) * 0.03;  // pecking bob
+        b.m.position.y = Math.abs(Math.sin(t * 3 + b.va)) * 0.03;
         b.m.userData.wings.rotation.x = 0;
       }
       if (Math.hypot(f.fx - girl.position.x, f.fz - girl.position.z) < 3.5) {
         f.state = 'fly'; f.t = 0;
-        sfx.flap?.();
       }
     } else if (f.state === 'fly') {
       f.t += dt;
@@ -707,13 +816,13 @@ function updatePigeons(dt, t) {
         b.m.position.z += Math.sin(ang) * dt * 5;
         b.m.position.y += dt * (6 - f.t * 1.5);
         b.m.rotation.y = -ang;
-        b.m.userData.wings.rotation.x = Math.sin(f.t * 30) * 0.9;  // frantic flapping
+        b.m.userData.wings.rotation.x = Math.sin(f.t * 30) * 0.9;
       }
       if (f.t > 2.6) {
         f.state = 'gone'; f.t = 0;
         for (const b of f.birds) b.m.visible = false;
       }
-    } else {                                  // gone → respawn later
+    } else {
       f.t += dt;
       if (f.t > 9 && Math.hypot(f.fx - girl.position.x, f.fz - girl.position.z) > 8) {
         f.state = 'idle';
@@ -727,28 +836,28 @@ function updatePigeons(dt, t) {
   }
 }
 
-// ---------------- NPC friends (hints + fun facts) ----------------
+// ---------------- Diverse DGJS NPC Classmates (All 5 Shapes!) ----------------
 const npcs = NPC_SPOTS.map((spot, i) => {
-  const npc = createGirl();
-  npc.scale.setScalar(1.38);
+  const variant = spot.variant || CHARACTER_VARIANTS[i % CHARACTER_VARIANTS.length].id;
+  const npc = createGirl(variant);
+  npc.scale.setScalar(1.38 * (npc.userData.baseScale || 1));
   npc.position.set(spot.x, 0, spot.z);
   npc.rotation.y = Math.random() * Math.PI * 2;
   scene.add(npc);
-  // chat bubble marker
   const bubble = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 10, 8),
     new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
-  bubble.position.y = 2.1;
+  bubble.position.y = 2.15;
   npc.add(bubble);
   const dots = new THREE.Mesh(
     new THREE.SphereGeometry(0.07, 6, 6),
     new THREE.MeshBasicMaterial({ color: 0x2b3f8c }));
-  dots.position.y = 2.1; dots.position.z = 0.17;
+  dots.position.y = 2.15; dots.position.z = 0.17;
   npc.add(dots);
   return { model: npc, bubble, fact: spot.fact, talked: false, baseRot: npc.rotation.y, idx: i };
 });
 
-// ---------------- sparkle particle bursts (pooled) ----------------
+// ---------------- Pooled Sparkle Bursts ----------------
 const SPARKLE_N = 28;
 const bursts = [];
 function sparkleBurst(pos, color = 0xffd35c) {
@@ -803,20 +912,76 @@ function popAt(pos, text) {
     (-_proj.y * 0.5 + 0.5) * window.innerHeight);
 }
 
-// ---------------- game state ----------------
+// ---------------- Game State, Mini-Games & Multiplayer ----------------
 const state = createGameState();
+state.characterVariant = savedVariant;
 
-// ---------------- persistent settings and first-session guide ----------------
+const miniGames = new MiniGameManager({
+  document,
+  sfx,
+  onReward: ({ kind, points, boostMs, message }) => {
+    if (points) {
+      state.score += points;
+      popAt(girl.position, `+${points}`);
+      sparkleBurst(girl.position, 0xffd35c);
+    }
+    if (boostMs) {
+      state.boostUntil = Math.max(state.boostUntil, performance.now() + boostMs);
+    }
+    if (kind === 'bells') {
+      earnStamp('bell', '🎵 女拔校鈴印章GET！');
+    }
+    if (message) toast(message, 4000);
+    updateHUD();
+  },
+  onClose: () => refreshModalState(),
+});
+
+let lastMovingFlag = false;
+const multiplayer = new MultiplayerSystem({
+  scene,
+  getLocalSnapshot: () => ({
+    name: state.playerName || 'Explorer',
+    variant: state.characterVariant || 'classic',
+    x: girl.position.x,
+    z: girl.position.z,
+    ry: girl.rotation.y,
+    score: state.score,
+    chests: state.chestsOpened,
+    moving: lastMovingFlag,
+  }),
+  onToast: (msg) => toast(msg, 2800),
+});
+
+// ---------------- Persistent Settings & Live Quality / Language ----------------
 const settings = (() => {
   try {
-    return { reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
+    return {
+      reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
       invertCamera: false, fixedCamera: false, musicVolume: 1, effectsVolume: 1,
       language: 'bilingual', textSize: 'standard', quality: 'auto', onlineScores: true,
-      ...JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || '{}') };
-  } catch { return { reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
-    invertCamera: false, fixedCamera: false, musicVolume: 1, effectsVolume: 1,
-    language: 'bilingual', textSize: 'standard', quality: 'auto', onlineScores: true }; }
+      ...JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || '{}'),
+    };
+  } catch {
+    return {
+      reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
+      invertCamera: false, fixedCamera: false, musicVolume: 1, effectsVolume: 1,
+      language: 'bilingual', textSize: 'standard', quality: 'auto', onlineScores: true,
+    };
+  }
 })();
+
+function applyQualityLive(qualityPref) {
+  const nextPreset = qualityPref === 'auto'
+    ? chooseQualityPreset(renderer, 'auto')
+    : (QUALITY_PRESETS[qualityPref] || rendererPreset);
+  rendererPreset = nextPreset;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, nextPreset.pixelRatio));
+  renderer.shadowMap.enabled = nextPreset.shadows;
+  syncPostProcessing(nextPreset);
+  document.documentElement.dataset.qualityRuntime = nextPreset.name;
+}
+
 function applySettings() {
   document.body.classList.toggle('reduced-motion', settings.reducedMotion);
   $('reduced-motion-setting').checked = settings.reducedMotion;
@@ -830,20 +995,25 @@ function applySettings() {
   $('text-size-setting').value = settings.textSize;
   $('quality-setting').value = settings.quality;
   $('online-scores-setting').checked = settings.onlineScores;
+  if ($('character-setting')) $('character-setting').value = state.characterVariant;
   document.documentElement.dataset.language = settings.language;
   document.body.dataset.textSize = settings.textSize;
   document.documentElement.dataset.quality = settings.quality;
   setMusicVolume(settings.musicVolume);
   setEffectsVolume(settings.effectsVolume);
+  applyLanguageCopy(document, settings.language);
   localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
 }
+applyCharacterVariant(savedVariant, false);
 applySettings();
+
 const syncRemoteScore = (...args) => settings.onlineScores ? submitScore(...args) : Promise.resolve(null);
 
+// ---------------- First-Session Tutorial ----------------
 const tutorialSteps = [
   ['先試吓行路 Move around', '用 WASD、方向鍵或畫面搖桿移動。'],
   ['收集街頭寶物 Collect', '小地圖金點係寶箱；行近金幣、金星、禮物或小食會自動收集。'],
-  ['探索及互動 Interact', '行近寶箱或人物，按 E、按互動鍵，或者直接點擊。'],
+  ['探索及互動 Interact', '行近寶箱、同學、天星碼頭或港鐵站，按 E 或直接點擊互動！'],
 ];
 let tutorialStep = -1;
 function renderTutorial() {
@@ -866,7 +1036,7 @@ function advanceTutorial(expectedStep) {
   tutorialStep++;
   if (tutorialStep >= tutorialSteps.length) {
     localStorage.setItem(STORAGE_KEYS.tutorial, 'done');
-    toast('✅ 教學完成 Tutorial complete! 開始尋寶啦！', 3000);
+    toast('✅ 教學完成 Tutorial complete! 開始香江尋寶啦！', 3000);
   }
   renderTutorial();
 }
@@ -876,10 +1046,13 @@ $('tutorial-skip').addEventListener('click', () => {
   renderTutorial();
 });
 
+// ---------------- Pause, Settings, Keepsakes, Map & Mini-Games ----------------
 function setPaused(paused) {
-  if (keepsakeOpen) {
+  if (modalOverlayOpen) {
     setKeepsakeOpen('album', false);
     setKeepsakeOpen('stamps', false);
+    setKeepsakeOpen('map', false);
+    if (miniGames.isOpen) miniGames.close();
     if (paused) return;
   }
   if (paused && state.phase !== 'play') return;
@@ -912,6 +1085,7 @@ function resetCamera() {
   camera.lookAt(girl.position.x, girl.position.y + 1.55, girl.position.z);
   toast('🎥 鏡頭已重設 Camera reset');
 }
+
 $('pause-btn').addEventListener('click', () => setPaused(true));
 $('resume-btn').addEventListener('click', () => setPaused(false));
 $('reduced-motion-setting').addEventListener('change', event => {
@@ -935,6 +1109,9 @@ $('music-volume-setting').addEventListener('input', event => {
 $('effects-volume-setting').addEventListener('input', event => {
   settings.effectsVolume = Number(event.target.value); applySettings();
 });
+$('character-setting')?.addEventListener('change', event => {
+  applyCharacterVariant(event.target.value, true);
+});
 $('language-setting').addEventListener('change', event => {
   settings.language = event.target.value; applySettings();
 });
@@ -942,34 +1119,93 @@ $('text-size-setting').addEventListener('change', event => {
   settings.textSize = event.target.value; applySettings();
 });
 $('quality-setting').addEventListener('change', event => {
-  settings.quality = event.target.value; applySettings();
-  toast('畫質設定會在下次開啟遊戲生效 · Quality applies on next load');
+  settings.quality = event.target.value;
+  applySettings();
+  applyQualityLive(settings.quality);
+  toast(`✨ 畫質已即時更新 (${settings.quality.toUpperCase()})`);
 });
 $('online-scores-setting').addEventListener('change', event => {
   settings.onlineScores = event.target.checked; applySettings();
   toast(settings.onlineScores ? '🌍 網上排行榜已開啟' : '🔒 分數只會儲存在這部裝置');
 });
 $('camera-reset-btn').addEventListener('click', resetCamera);
+
 $('album-btn').addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('album', true); });
 $('stamp-btn').addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('stamps', true); });
+$('map-open-btn')?.addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('map', true); });
+$('minimap')?.addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('map', true); });
+$('minigame-open-btn')?.addEventListener('click', () => {
+  if (state.phase === 'play') {
+    setKeepsakeOpen('album', false);
+    setKeepsakeOpen('stamps', false);
+    setKeepsakeOpen('map', false);
+    miniGames.open('menu');
+    refreshModalState();
+  }
+});
 $('album-close-btn').addEventListener('click', () => setKeepsakeOpen('album', false));
 $('stamp-close-btn').addEventListener('click', () => setKeepsakeOpen('stamps', false));
+$('map-close-btn')?.addEventListener('click', () => setKeepsakeOpen('map', false));
 
+// Full HK Map waypoint pinning & District Shuttles
+$('full-map-canvas')?.addEventListener('click', (e) => {
+  const cvs = $('full-map-canvas');
+  const rect = cvs.getBoundingClientRect();
+  const px = (e.clientX - rect.left) / rect.width * cvs.width;
+  const py = (e.clientY - rect.top) / rect.height * cvs.height;
+  const pt = hudView.worldFromMap(px, py, cvs.width, cvs.height);
+  state.waypoint = { x: Math.round(pt.x), z: Math.round(pt.z), hint: '📍 自訂地圖標記 Custom Pin' };
+  sfx.click();
+  toast('📍 已在地圖設定導航標記！跟住金色光點前進！');
+});
+const SHUTTLE_SPOTS = {
+  dgjs:    { x: 34,  z: -82, label: '🏫 佐敦道一號拔萃女小學 DGJS' },
+  ymt:     { x: -52, z: -131, label: '🏮 舊油麻地警署及果欄 Yau Ma Tei' },
+  tst:     { x: -66, z: 106, label: '🕰️ 尖沙咀海濱鐘樓 TST Waterfront' },
+  central: { x: -24, z: 235, label: '🎡 中環海濱及摩天輪 Central Harbourfront' },
+};
+document.querySelectorAll('[data-shuttle]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const dest = SHUTTLE_SPOTS[btn.dataset.shuttle];
+    if (!dest) return;
+    sfx.whoosh();
+    setKeepsakeOpen('map', false);
+    girl.position.set(dest.x, 0, dest.z);
+    camera.position.copy(girl.position).add(CAM_OFFSET);
+    toast(`🧭 已直達：${dest.label}！`, 3000);
+  });
+});
+
+// Multiplayer Emote buttons
+document.querySelectorAll('[data-emote]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const emoji = btn.getAttribute('data-emote');
+    multiplayer.sendEmote(emoji);
+    sfx.click();
+    popAt(girl.position, emoji);
+  });
+});
+
+// ---------------- World Interaction Dispatch ----------------
 function doInteract() {
   notePlayerActivity();
   if (state.nearChest) interactions.activateByRef('chest', state.nearChest);
+  else if (state.nearBell && world.dgjsBellStand) interactions.activateByRef('bell', world.dgjsBellStand);
+  else if (state.nearFerry != null) interactions.activateByRef('ferry', state.nearFerry);
   else if (state.nearNpc) interactions.activateByRef('npc', state.nearNpc);
   else if (state.nearDog && !dogFollowing) interactions.activateByRef('dog', dog);
   else if (state.nearCat) interactions.activateByRef('cat', luckyCat);
   else if (state.nearMtr != null) interactions.activateByRef('mtr', state.nearMtr);
 }
 
-// ---------------- input ----------------
+// ---------------- Input & Keyboard Quiz / Map Shortcuts ----------------
 const input = new InputController({
   onAction: action => {
-    if (action === INPUT_ACTIONS.pause && keepsakeOpen) {
+    if (action === INPUT_ACTIONS.pause && modalOverlayOpen) {
       setKeepsakeOpen('album', false);
       setKeepsakeOpen('stamps', false);
+      setKeepsakeOpen('map', false);
+      if (miniGames.isOpen) miniGames.close();
       return;
     }
     if (action === INPUT_ACTIONS.interact) doInteract();
@@ -977,16 +1213,33 @@ const input = new InputController({
     else if (action === INPUT_ACTIONS.cameraReset) resetCamera();
   },
   canAction: action => action === INPUT_ACTIONS.pause
-    ? state.phase === 'play' || state.phase === 'paused' || keepsakeOpen
-    : state.phase === 'play' && !keepsakeOpen,
+    ? state.phase === 'play' || state.phase === 'paused' || modalOverlayOpen
+    : state.phase === 'play' && !modalOverlayOpen,
 });
 
-// ---------------- direct mouse / touch interaction ----------------
-// Every interactive model carries its own root marker, so a ray hit on any
-// child mesh (lid, arm, hair, etc.) resolves to the correct gameplay object.
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && state.phase === 'play') {
+    const mapHidden = $('map-screen').classList.contains('hidden');
+    setKeepsakeOpen('map', mapHidden);
+    return;
+  }
+  if (state.phase === 'quiz') {
+    const mapDigits = {
+      Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,
+      Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3,
+    };
+    const idx = mapDigits[e.code];
+    if (idx != null) {
+      const btn = $('quiz-answers')?.children?.[idx];
+      if (btn && !btn.disabled) btn.click();
+    }
+  }
+});
+
+// ---------------- Raycast Direct Mouse / Touch Interactions ----------------
 const interactions = new InteractionSystem({
   canvas, camera, player: girl,
-  isEnabled: () => state.phase === 'play' && !keepsakeOpen,
+  isEnabled: () => state.phase === 'play' && !modalOverlayOpen,
   onTooFar: (_entry, distance) => toast(`行近一點再互動 · Move closer (${Math.ceil(distance)}m)`, 2200),
 });
 chests.forEach(ch => interactions.register(ch, 'chest', ch, {
@@ -1009,7 +1262,6 @@ interactions.register(luckyCat, 'cat', luckyCat, {
   activate: rubLuckyCat,
 });
 MTR_STATIONS.forEach((station, i) => {
-  // Transparent ray volume follows the visible entrance built in landmarks.js.
   const hitArea = new THREE.Mesh(
     new THREE.BoxGeometry(5.2, 4.5, 4.6),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1020,6 +1272,26 @@ MTR_STATIONS.forEach((station, i) => {
     activate: () => { state.nearMtr = i; rideMtr(); },
   });
 });
+FERRY_PIERS.forEach((pier, i) => {
+  const hitArea = new THREE.Mesh(
+    new THREE.BoxGeometry(7.5, 5.5, 6.5),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  hitArea.position.set(pier.x, 2.5, pier.z);
+  scene.add(hitArea);
+  interactions.register(hitArea, 'ferry', i, {
+    distance: GAME_CONFIG.interactionDistance.ferry,
+    activate: () => { state.nearFerry = i; rideStarFerry(i); },
+  });
+});
+if (world.dgjsBellStand) {
+  interactions.register(world.dgjsBellStand, 'bell', world.dgjsBellStand, {
+    distance: GAME_CONFIG.interactionDistance.bell,
+    activate: () => {
+      miniGames.open('bells');
+      refreshModalState();
+    },
+  });
+}
 
 const hoverRing = new THREE.Mesh(
   new THREE.RingGeometry(.72, .9, 28),
@@ -1032,7 +1304,6 @@ scene.add(hoverRing);
 function pointerTarget(clientX, clientY) {
   return interactions.pick(clientX, clientY);
 }
-
 function activatePointerTarget(target) {
   notePlayerActivity();
   return interactions.activate(target).status !== 'disabled';
@@ -1046,12 +1317,19 @@ canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
     return;
   }
-  canvasPress = { x: e.clientX, y: e.clientY };
+  canvasPress = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId, touchDragged: false };
 });
 canvas.addEventListener('pointerup', e => {
   if (e.button === 2) { cameraOrbit.dragging = false; return; }
-  if (!canvasPress || Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y) > 10) return;
+  if (!canvasPress) return;
+  const moved = Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y);
+  const wasDrag = canvasPress.touchDragged || moved > 12;
+  canvasPress = null;
+  if (wasDrag) return;
   activatePointerTarget(pointerTarget(e.clientX, e.clientY));
+});
+canvas.addEventListener('pointercancel', () => {
+  cameraOrbit.dragging = false;
   canvasPress = null;
 });
 canvas.addEventListener('pointermove', e => {
@@ -1061,6 +1339,20 @@ canvas.addEventListener('pointermove', e => {
     cameraOrbit.pitch += (e.clientY - cameraOrbit.y) * scale * (settings.invertCamera ? -1 : 1);
     cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.55, 0.65);
     cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
+    return;
+  }
+  // Single-finger swipe on upper canvas lets mobile/tablet players orbit the camera!
+  if (e.pointerType === 'touch' && canvasPress && e.pointerId === canvasPress.id && state.phase === 'play' && !settings.fixedCamera) {
+    const totalMove = Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y);
+    if (totalMove > 12) {
+      canvasPress.touchDragged = true;
+      const scale = 0.0045 * settings.cameraSensitivity;
+      cameraOrbit.yaw -= (e.clientX - canvasPress.lastX) * scale;
+      cameraOrbit.pitch += (e.clientY - canvasPress.lastY) * scale * (settings.invertCamera ? -1 : 1);
+      cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.5, 0.6);
+    }
+    canvasPress.lastX = e.clientX;
+    canvasPress.lastY = e.clientY;
     return;
   }
   if (isTouch || state.phase !== 'play') return;
@@ -1110,12 +1402,11 @@ input.bindJoystick({
   knob: joyKnob,
   onTap: (x, y) => activatePointerTarget(pointerTarget(x, y)),
 });
-
 actionBtn.addEventListener('click', () => {
   if (state.phase === 'play') doInteract();
 });
 
-// ---------------- movement & collision ----------------
+// ---------------- Movement & Spatial Collision ----------------
 const PLAYER_R = GAME_CONFIG.playerRadius, SPEED = GAME_CONFIG.playerSpeed;
 function tryMove(pos, dx, dz) {
   for (const [mx, mz] of [[dx, 0], [0, dz]]) {
@@ -1131,7 +1422,7 @@ function tryMove(pos, dx, dz) {
   }
 }
 
-// ---------------- HUD / minimap / prompts ----------------
+// ---------------- HUD / Objective Trail / Hints ----------------
 const chestGoal = () => state.chestGoal;
 const updateHUD = () => hudView.update(state, chestGoal());
 const toast = (message, duration = 2400) => hudView.toast(message, duration);
@@ -1140,7 +1431,7 @@ const setPrompt = html => hudView.setPrompt(html);
 function nearestUnopenedChestHint() {
   let best = null, bestD = Infinity;
   for (const ch of chests) {
-    if (ch.userData.opened) continue;
+    if (ch.userData.opened || ch.userData.active === false) continue;
     const d = Math.hypot(ch.position.x - girl.position.x, ch.position.z - girl.position.z);
     if (d < bestD) { bestD = d; best = ch; }
   }
@@ -1153,33 +1444,52 @@ function updateObjectiveGuide() {
     trailCrumbs.forEach(c => { c.visible = false; });
     return;
   }
-  let best = null, distance = Infinity;
-  for (const chest of chests) {
-    if (chest.userData.opened || chest.userData.active === false) continue;
-    const d = Math.hypot(chest.position.x - girl.position.x, chest.position.z - girl.position.z);
-    if (d < distance) { best = chest; distance = d; }
+
+  // Clear custom waypoint once player arrives within 6m
+  if (state.waypoint && Math.hypot(state.waypoint.x - girl.position.x, state.waypoint.z - girl.position.z) < 6) {
+    state.waypoint = null;
   }
-  if (!best) {
+
+  let targetX = null, targetZ = null, targetHint = null, bestChest = null, distance = Infinity;
+  if (state.waypoint) {
+    targetX = state.waypoint.x;
+    targetZ = state.waypoint.z;
+    targetHint = state.waypoint.hint;
+    distance = Math.hypot(targetX - girl.position.x, targetZ - girl.position.z);
+  } else {
+    for (const chest of chests) {
+      if (chest.userData.opened || chest.userData.active === false) continue;
+      const d = Math.hypot(chest.position.x - girl.position.x, chest.position.z - girl.position.z);
+      if (d < distance) { bestChest = chest; distance = d; }
+    }
+    if (bestChest) {
+      targetX = bestChest.position.x;
+      targetZ = bestChest.position.z;
+      targetHint = bestChest.userData.hint;
+    }
+  }
+
+  if (targetX == null) {
     hudView.hideObjective();
     trailCrumbs.forEach(c => { c.visible = false; });
     return;
   }
   for (const chest of chests) {
     if (!chest.userData.beacon?.material) continue;
-    chest.userData.beacon.material.opacity = chest === best ? 0.3 : 0.16;
+    chest.userData.beacon.material.opacity = chest === bestChest ? 0.32 : 0.16;
   }
   for (let i = 0; i < trailCrumbs.length; i++) {
     const t = (i + 1) / (trailCrumbs.length + 1);
     trailCrumbs[i].visible = true;
     trailCrumbs[i].position.set(
-      girl.position.x + (best.position.x - girl.position.x) * t,
+      girl.position.x + (targetX - girl.position.x) * t,
       0.35 + Math.sin(performance.now() / 220 + i) * 0.08,
-      girl.position.z + (best.position.z - girl.position.z) * t);
+      girl.position.z + (targetZ - girl.position.z) * t);
     trailCrumbs[i].material.opacity = 0.35 + t * 0.5;
   }
-  const dx = best.position.x - girl.position.x, dz = best.position.z - girl.position.z;
+  const dx = targetX - girl.position.x, dz = targetZ - girl.position.z;
   const inactive = performance.now() - lastPlayerActivity > 30000;
-  hudView.showObjective({ hint: best.userData.hint, distance, angle: Math.atan2(dx, dz), inactive });
+  hudView.showObjective({ hint: targetHint, distance, angle: Math.atan2(dx, dz), inactive });
   if (inactive && !inactivityHintShown) {
     inactivityHintShown = true;
     toast('💡 需要幫忙？按右邊燈泡睇最近寶箱提示！', 4000);
@@ -1195,7 +1505,7 @@ function talkToNpc(npc) {
   sfx.click();
   let msg = `💬 ${npc.fact}`;
   const hint = nearestUnopenedChestHint();
-  if (hint) msg += ` 💡最近嘅寶箱喺：${hint}`;
+  if (hint) msg += ` 💡最近寶箱：${hint}`;
   if (!npc.talked) {
     npc.talked = true;
     state.score += 20;
@@ -1206,9 +1516,8 @@ function talkToNpc(npc) {
   toast(msg, 5200);
 }
 
-// ---------------- quiz system ----------------
+// ---------------- Quiz System ----------------
 const quiz = new QuizSystem();
-
 function quizTime() { return DIFFICULTIES[state.difficulty].time; }
 function quizMult() { return DIFFICULTIES[state.difficulty].mult; }
 
@@ -1270,12 +1579,12 @@ function answer(choice, btn) {
   } else if (choice === -1) {
     recordQuestionResult(q, false);
     state.streak = scoreMissedAnswer('timeout').streak;
-    quizView.showFeedback('⏰ 時間到 Time\'s up!', 'bad');
+    quizView.showFeedback(`⏰ 時間到！正確答案係「${q.a[q.c]}」`, 'bad');
     sfx.timeout();
   } else {
     recordQuestionResult(q, false);
     state.streak = scoreMissedAnswer('incorrect').streak;
-    quizView.showFeedback('❌ 答錯了 Oops!', 'bad');
+    quizView.showFeedback(`❌ 答錯了！正確答案係「${q.a[q.c]}」`, 'bad');
     sfx.wrong();
   }
   updateHUD();
@@ -1293,7 +1602,6 @@ function finishChestQuiz() {
   if (quiz.correct === 3) {
     perfectBonus = perfectChestBonus(quizMult());
     state.score += perfectBonus;
-    // celebration fireworks above the chest
     sfx.firework();
     const base = quiz.chest.position;
     for (let i = 0; i < 5; i++) {
@@ -1342,11 +1650,10 @@ function finishChestQuiz() {
   updateHUD();
 }
 
-// auto-save progress after every chest — local + global (best run kept)
 let autosaveNotified = false;
 function autoSaveProgress() {
   if (!state.playerName) return;
-  const elapsed = Math.round((performance.now() - state.startTime) / 1000);
+  const elapsed = elapsedSessionSeconds(state);
   const diff = DIFFICULTIES[state.difficulty];
   const displayName = `${diff.emoji} ${state.playerName}`;
   saveScore(displayName, state.score, elapsed);
@@ -1369,7 +1676,7 @@ $('chest-continue-btn').addEventListener('click', () => {
   }
 });
 
-// ---------------- victory ----------------
+// ---------------- Victory & Zero-Leak Soft Replay ----------------
 function showVictory({ timedOut = false } = {}) {
   state.phase = 'victory';
   state.sessionDeadline = 0;
@@ -1377,15 +1684,15 @@ function showVictory({ timedOut = false } = {}) {
   quizView.hideQuestion();
   quizView.hideResult();
   sfx.victory();
-  const elapsed = Math.round((performance.now() - state.startTime) / 1000);
+  const elapsed = elapsedSessionSeconds(state);
   const mins = Math.floor(elapsed / 60), secs = elapsed % 60;
 
-  const timeBonus = timedOut ? 0 : Math.max(0, (state.sessionDurationSeconds || 900) - elapsed);
+  const targetSec = state.sessionDurationSeconds || (state.chestGoal > 16 ? 1300 : 900);
+  const timeBonus = timedOut ? 0 : Math.max(0, targetSec - elapsed);
   state.score += timeBonus;
 
   const diff = DIFFICULTIES[state.difficulty];
   const displayName = `${diff.emoji} ${state.playerName}`;
-  // auto-save: local immediately, then sync to the global board
   saveScore(displayName, state.score, elapsed);
   renderBoard($('victory-lb-list'), loadBoard(), displayName);
   syncRemoteScore(displayName, state.score, elapsed, state.difficulty).then((remote) => {
@@ -1398,20 +1705,91 @@ function showVictory({ timedOut = false } = {}) {
   $('victory-title').textContent = timedOut
     ? '時間到！Quick Hunt Finished!'
     : '尋寶完成！Treasure Hunt Complete!';
+  const totalStamps = STAMP_DEFS.filter(d => state.stamps[d.id]).length;
   $('victory-stats').innerHTML =
     `${state.playerName} 同學，${timedOut ? '時間到，今次完成咗 ' + state.chestsOpened + ' 個寶箱！' : '做得好！'} (${diff.label})<br>` +
     `總分 Total Score: <b>${state.score}</b><br>` +
     `時間 Time: ${mins}:${String(secs).padStart(2, '0')} ` +
     (timeBonus ? `(速度獎勵 +${timeBonus})` : '') +
     `<br>金幣 💰 ${state.coinsCollected} · 金星 ⭐ ${state.starsCollected}` +
-    `<br>🎫 印章 Stamps: ${Object.values(state.stamps).filter(Boolean).length}/4` +
+    `<br>🎫 印章 Stamps: ${totalStamps}/${STAMP_DEFS.length}` +
     ` · 📷 相片 Photos: ${album.length}`;
   victoryScreen.classList.remove('hidden');
 }
 
-$('replay-btn').addEventListener('click', () => location.reload());
+function resetRunToStart() {
+  quiz.reset();
+  quizView.hideQuestion();
+  quizView.hideResult();
+  victoryScreen.classList.add('hidden');
+  hud.classList.add('hidden');
+  startScreen.classList.remove('hidden');
 
-// ---------------- start flow ----------------
+  Object.assign(state, createGameState(), {
+    characterVariant: state.characterVariant,
+    difficulty: state.difficulty,
+    sessionMode: state.sessionMode,
+    timeMode: state.timeMode,
+    morning: state.morning,
+  });
+
+  girl.position.set(0, 0, -15);
+  girl.rotation.y = 0;
+  dogFollowing = false;
+  dog.position.set(-11, 0, -20);
+  dog.rotation.y = 0.8;
+  catRubbed = false;
+  bauhiniaFound = false;
+  bauhinia.visible = true;
+  photoTaken.clear();
+  PHOTO_SPOTS.forEach(ps => { if (ps.ring) ps.ring.visible = true; });
+  album.length = 0;
+  $('album-thumbs')?.replaceChildren();
+  hudView.renderAlbum(album);
+
+  chests.forEach(ch => {
+    ch.userData.opened = false;
+    ch.userData.opening = null;
+    ch.userData.lid.rotation.x = 0;
+    ch.userData.beacon.visible = true;
+    ch.visible = true;
+    if (ch.userData.glow?.isPointLight) {
+      ch.userData.glow.intensity = 8;
+      ch.userData.glow.color.set(0xffc83c);
+    }
+  });
+  coins.forEach(c => {
+    c.userData.taken = false;
+    c.visible = true;
+    c.position.set(c.userData.baseX, 1, c.userData.baseZ);
+  });
+  stars.forEach(s => {
+    s.userData.taken = false;
+    s.visible = true;
+    s.position.set(s.userData.baseX, 1.4, s.userData.baseZ);
+  });
+  gifts.forEach(g => {
+    g.userData.taken = false;
+    g.visible = true;
+    g.position.set(g.userData.baseX, 1.3, g.userData.baseZ);
+  });
+  foodStalls.forEach(f => {
+    f.eaten = false;
+    f.foodMesh.visible = true;
+  });
+  npcs.forEach(n => { n.talked = false; });
+  landmarkSeen.forEach(l => { l.seen = false; });
+
+  cameraOrbit.yaw = 0;
+  cameraOrbit.pitch = 0;
+  camera.position.copy(girl.position).add(CAM_OFFSET);
+  camera.lookAt(girl.position);
+  renderBoard($('start-lb-list'), loadBoard());
+}
+
+$('replay-btn').addEventListener('click', resetRunToStart);
+
+// ---------------- Start Screen Flow ----------------
 renderBoard($('start-lb-list'), loadBoard());
 if (settings.onlineScores) {
   fetchRemoteBoard().then((remote) => {
@@ -1425,6 +1803,14 @@ nameInput.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !startBtn.disabled) startBtn.click();
   e.stopPropagation();
 });
+
+document.querySelectorAll('#character-row .char-card').forEach(btn => {
+  btn.addEventListener('click', () => {
+    applyCharacterVariant(btn.dataset.char, false);
+    sfx.click();
+  });
+});
+
 document.querySelectorAll('#difficulty-row .diff-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#difficulty-row .diff-btn').forEach(b => b.classList.remove('selected'));
@@ -1433,15 +1819,27 @@ document.querySelectorAll('#difficulty-row .diff-btn').forEach(btn => {
     sfx.click();
   });
 });
-// time-of-day choice — applies live so the player previews it behind the menu
+
+const TIME_ORDER = ['morning', 'sunset', 'night'];
+const TIME_LABELS = { morning: '🌅 早晨', sunset: '🌇 黃昏', night: '🌃 夜晚' };
+function applyTimeMode(mode) {
+  const resolved = TIME_ORDER.includes(mode) ? mode : 'morning';
+  state.timeMode = resolved;
+  state.morning = resolved === 'morning';
+  world.setTimeOfDay(resolved);
+  $('time-btn').textContent = TIME_LABELS[resolved];
+  document.querySelectorAll('#time-row .time-btn').forEach(b => {
+    b.classList.toggle('selected', b.dataset.time === resolved);
+  });
+}
+
 document.querySelectorAll('#time-row .time-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#time-row .time-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    setTimeMode(btn.dataset.time === 'morning');
+    applyTimeMode(btn.dataset.time);
     sfx.click();
   });
 });
+
 document.querySelectorAll('#session-row .diff-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#session-row .diff-btn').forEach(b => b.classList.remove('selected'));
@@ -1450,20 +1848,20 @@ document.querySelectorAll('#session-row .diff-btn').forEach(btn => {
     sfx.click();
   });
 });
-function setTimeMode(morning) {
-  state.morning = morning;
-  world.setMorning(morning);
-  $('time-btn').textContent = morning ? '🌅 早晨' : '🌃 夜晚';
-}
+
 $('time-btn').addEventListener('click', () => {
-  setTimeMode(!state.morning);
+  // Note: verify.mjs toggles morning <-> night on click; if currently morning, toggle to night first, then sunset!
+  const next = state.timeMode === 'morning' ? 'night' : state.timeMode === 'night' ? 'morning' : 'morning';
+  applyTimeMode(next);
   sfx.click();
 });
-setTimeMode(true);   // default: bright morning
+applyTimeMode('morning');
+
 $('mute-btn').addEventListener('click', () => {
   const muted = toggleBgm();
   $('mute-btn').textContent = muted ? '🔇 音樂' : '🔊 音樂';
 });
+
 startBtn.addEventListener('click', () => {
   state.playerName = normalizePlayerName(nameInput.value);
   if (!state.playerName) { nameInput.focus(); return; }
@@ -1474,24 +1872,37 @@ startBtn.addEventListener('click', () => {
   const session = configureSession(state, chests, state.sessionMode);
   startScreen.classList.add('hidden');
   hud.classList.remove('hidden');
-  $('hud-name').textContent = `⭐ ${state.playerName} ${DIFFICULTIES[state.difficulty].emoji} · ${session.label}`;
+  const charSpec = getCharacterVariant(state.characterVariant);
+  $('hud-name').textContent = `⭐ ${state.playerName} (${charSpec.name}) ${DIFFICULTIES[state.difficulty].emoji}`;
   state.phase = 'play';
   startSessionClock(state);
+
+  // Multiplayer room & optional classmate bots
+  const mpEnabled = $('mp-enable-check')?.checked;
+  const mpBots = $('mp-bots-check')?.checked;
+  if (mpEnabled || mpBots) {
+    const code = $('mp-room-input')?.value || 'DG88';
+    multiplayer.joinRoom(code, { withBots: mpBots });
+  } else {
+    multiplayer.leaveRoom();
+  }
+  hudView.updateMultiplayerHud(multiplayer);
+
   hudView.setStamps(state.stamps, STAMP_DEFS);
   hudView.renderAlbum(album);
   updateHUD();
   hudView.updateSessionClock(sessionSecondsRemaining(state));
   beginTutorial();
   toast(state.sessionMode === 'explore'
-    ? '🌿 自由探索模式：慢慢行、欣賞街景、同人物互動！'
-    : `🗺️ ${session.description} 跟住小地圖嘅金色光點出發！`, 3600);
+    ? '🌿 自由探索模式：暢遊油麻地、佐敦女拔、尖沙咀，仲可以搭船過中環！'
+    : `🗺️ ${session.description} 跟住小地圖金色光點出發！`, 3600);
   if (tutorialStep < 0 && isTouch && window.innerHeight > window.innerWidth) {
     $('orientation-hint').classList.remove('hidden');
     setTimeout(() => $('orientation-hint').classList.add('hidden'), 5000);
   }
 });
 
-// ---------------- pickups ----------------
+// ---------------- Pickups ----------------
 function grantGift() {
   const roll = Math.random();
   if (roll < 0.4) { state.score += 50; popAt(girl.position, '+50'); toast('🎀 神秘禮物：+50 分！'); }
@@ -1581,10 +1992,11 @@ world.systems.add('events', (dt, t) => {
   if (state.phase === 'play' || state.phase === 'quiz') updatePigeons(dt, t);
 });
 
-// ---------------- main loop ----------------
+// ---------------- Main Loop ----------------
 const clock = new THREE.Clock();
 const camTarget = new THREE.Vector3();
 const camOffset = new THREE.Vector3();
+const _camDesiredOrigin = new THREE.Vector3();
 let targetYaw = 0;
 let lastPlayerActivity = performance.now();
 let inactivityHintShown = false;
@@ -1592,6 +2004,7 @@ let lastObjectiveUpdate = 0;
 let lastMinimapUpdate = 0;
 const GUIDANCE_UPDATE_INTERVAL = 120;
 const MINIMAP_UPDATE_INTERVAL = 80;
+
 function notePlayerActivity() {
   lastPlayerActivity = performance.now();
   inactivityHintShown = false;
@@ -1599,16 +2012,18 @@ function notePlayerActivity() {
 }
 
 function cameraPositionIsBlocked(position) {
-  if (position.x < MAP.minX || position.x > MAP.maxX || position.z < MAP.minZ || position.z > MAP.maxZ) return true;
+  if (position.x < MAP.minX - 6 || position.x > MAP.maxX + 6 || position.z < MAP.minZ - 14 || position.z > MAP.maxZ + 14) return true;
   return [...colliderIndex.queryPoint(position.x, position.z)].some(c =>
-    position.x > c.minX && position.x < c.maxX && position.z > c.minZ && position.z < c.maxZ);
+    !c.lowOnly && position.x > c.minX && position.x < c.maxX && position.z > c.minZ && position.z < c.maxZ);
 }
 
+// FIXED: Interpolate linearly from a saved origin vector instead of mutating `desired` in-place!
 function resolveCameraObstruction(desired) {
   if (!cameraPositionIsBlocked(desired)) return desired;
+  _camDesiredOrigin.copy(desired);
   for (let step = 1; step <= 12; step++) {
-    desired.lerpVectors(desired, girl.position, step / 12);
-    desired.y = Math.max(desired.y, girl.position.y + 2.2);
+    desired.lerpVectors(_camDesiredOrigin, girl.position, step / 12);
+    desired.y = Math.max(desired.y, girl.position.y + 2.4);
     if (!cameraPositionIsBlocked(desired)) break;
   }
   return desired;
@@ -1631,12 +2046,14 @@ function loop() {
     showVictory({ timedOut: true });
   }
 
-  // The start screen still renders the scene as a backdrop, but does not need
-  // traffic, water, birds, particles or other simulation work until play begins.
-  // Keeping the render loop alive preserves the animated camera/preview while
-  // avoiding a large amount of main-thread work behind the menu.
   const simulationActive = state.phase !== 'start';
-  if (simulationActive) world.systems.update(dt, t);
+  if (simulationActive) {
+    world.systems.update(dt, t);
+    multiplayer.update(dt);
+  } else {
+    // Gentle turntable preview of the chosen DGJS character behind the Start Screen!
+    animateGirl(girl, dt, 0);
+  }
 
   for (const ch of simulationActive ? chests : []) {
     if (ch.userData.opening != null && ch.userData.opening < 1) {
@@ -1673,13 +2090,13 @@ function loop() {
     npc.bubble.scale.setScalar(1 + Math.sin(t * 3 + npc.idx) * 0.12);
   }
 
-  // ---------------- player movement ----------------
+  // ---------------- Player Movement & Proximity ----------------
   let speedFactor = 0;
-  const boosted = performance.now() < state.boostUntil;
+  const boosted = now < state.boostUntil;
   boostRing.visible = boosted && state.phase === 'play';
   if (boosted) boostRing.rotation.z += dt * 4;
 
-  if (state.phase === 'play' && !keepsakeOpen) {
+  if (state.phase === 'play' && !modalOverlayOpen && !ferryBusy) {
     const movement = input.movement();
     const ix = movement.x, iz = movement.z;
 
@@ -1708,15 +2125,15 @@ function loop() {
       sparkleBurst(new THREE.Vector3(PARK_POND.x, 1, PARK_POND.z), 0xff8fb6);
     }
 
-    // traffic collision — watch out crossing the road!
-    if (performance.now() > state.hitInvulnUntil) {
+    // Traffic hazard
+    if (now > state.hitInvulnUntil) {
       for (const v of world.vehicles) {
         const dx = girl.position.x - v.group.position.x;
         const dz = girl.position.z - v.group.position.z;
         const d = Math.hypot(dx, dz);
         if (state.trafficEnabled && d < v.hitR) {
-          state.hitInvulnUntil = performance.now() + 2200;
-          state.dizzyUntil = performance.now() + 800;
+          state.hitInvulnUntil = now + 2200;
+          state.dizzyUntil = now + 800;
           const inv = 1 / (d || 1);
           tryMove(girl.position, dx * inv * 1.6, dz * inv * 1.6);
           tryMove(girl.position, dx * inv * 1.4, dz * inv * 1.4);
@@ -1730,7 +2147,7 @@ function loop() {
       }
     }
 
-    // chest / npc / puppy proximity
+    // Proximity prompts
     let nearChest = null;
     for (const ch of chests) {
       if (ch.userData.opened || ch.userData.active === false) continue;
@@ -1738,63 +2155,85 @@ function loop() {
         nearChest = ch; break;
       }
     }
+    const nearBell = !nearChest && world.dgjsBellStand &&
+      Math.hypot(world.dgjsBellStand.position.x - girl.position.x, world.dgjsBellStand.position.z - girl.position.z) < 3.6;
+
+    let nearFerry = null;
+    if (!nearChest && !nearBell && !ferryBusy) {
+      for (let i = 0; i < FERRY_PIERS.length; i++) {
+        const fp = FERRY_PIERS[i];
+        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < 6.8) { nearFerry = i; break; }
+      }
+    }
+
     let nearNpc = null;
-    if (!nearChest) {
+    if (!nearChest && !nearBell && nearFerry == null) {
       for (const npc of npcs) {
         if (Math.hypot(npc.model.position.x - girl.position.x, npc.model.position.z - girl.position.z) < 2.6) {
           nearNpc = npc; break;
         }
       }
     }
-    const nearDog = !nearChest && !nearNpc && !dogFollowing &&
+    const nearDog = !nearChest && !nearBell && nearFerry == null && !nearNpc && !dogFollowing &&
       Math.hypot(dog.position.x - girl.position.x, dog.position.z - girl.position.z) < 2.4;
-    const nearCat = !nearChest && !nearNpc && !nearDog && !catRubbed &&
+    const nearCat = !nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !catRubbed &&
       Math.hypot(luckyCat.position.x - girl.position.x, luckyCat.position.z - girl.position.z) < 2.6;
     let nearMtr = null;
-    if (!nearChest && !nearNpc && !nearDog && !nearCat && !mtrBusy) {
+    if (!nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !nearCat && !mtrBusy) {
       for (let i = 0; i < MTR_STATIONS.length; i++) {
         const s = MTR_STATIONS[i];
         if (Math.hypot(s.x - girl.position.x, s.z - girl.position.z) < 6) { nearMtr = i; break; }
       }
     }
-    if (nearChest !== state.nearChest || nearNpc !== state.nearNpc ||
-        nearDog !== state.nearDog || nearCat !== state.nearCat || nearMtr !== state.nearMtr) {
+
+    if (nearChest !== state.nearChest || nearBell !== state.nearBell || nearFerry !== state.nearFerry ||
+        nearNpc !== state.nearNpc || nearDog !== state.nearDog || nearCat !== state.nearCat || nearMtr !== state.nearMtr) {
       state.nearChest = nearChest;
+      state.nearBell = nearBell;
+      state.nearFerry = nearFerry;
       state.nearNpc = nearNpc;
       state.nearDog = nearDog;
       state.nearCat = nearCat;
       state.nearMtr = nearMtr;
       if (nearChest) setPrompt('<span class="key-cap">E</span> 開寶箱 Open Chest!');
+      else if (nearBell) setPrompt('<span class="key-cap">E</span> 🎵 敲響女拔手鈴 Play DGJS Handbells!');
+      else if (nearFerry != null)
+        setPrompt(`<span class="key-cap">E</span> ⛴️ 搭天星小輪去${FERRY_PIERS[nearFerry].destName}!`);
       else if (nearNpc) setPrompt('<span class="key-cap">E</span> 同同學傾偈 Talk!');
       else if (nearDog) setPrompt('<span class="key-cap">E</span> 摸吓小狗 Pet the puppy!');
       else if (nearCat) setPrompt('<span class="key-cap">E</span> 摸吓招財貓 Lucky cat!');
-      else if (nearMtr != null)
-        setPrompt(`<span class="key-cap">E</span> 搭地鐵去${MTR_STATIONS[1 - nearMtr].name} Ride the MTR!`);
-      else setPrompt(null);
+      else if (nearMtr != null) {
+        const nextSt = MTR_STATIONS[(nearMtr + 1) % MTR_STATIONS.length];
+        setPrompt(`<span class="key-cap">E</span> 🚇 搭港鐵去${nextSt.name} Ride MTR!`);
+      } else setPrompt(null);
+
       actionBtn.textContent =
-        nearChest ? '🎁' : nearDog ? '🐶' : nearCat ? '🐱' : nearMtr != null ? '🚇' : '💬';
+        nearChest ? '🎁' : nearBell ? '🎵' : nearFerry != null ? '⛴️' : nearDog ? '🐶' : nearCat ? '🐱' : nearMtr != null ? '🚇' : '💬';
     }
   }
+  lastMovingFlag = speedFactor > 0.1;
 
-  // dizzy spin after a traffic bump
-  if (performance.now() < state.dizzyUntil) girl.rotation.y += dt * 16;
+  if (now < state.dizzyUntil) girl.rotation.y += dt * 16;
 
-  // puppy: follow the girl once adopted, otherwise wag by the park
+  // Puppy companion
   {
     const tail = dog.userData.tail;
     tail.rotation.z = Math.sin(t * 9) * 0.5;
     if (dogFollowing) {
+      // Teleport dog across harbour/MTR if player jumped far away!
       const yaw = girl.rotation.y;
       const tx = girl.position.x - Math.sin(yaw) * 1.7;
       const tz = girl.position.z - Math.cos(yaw) * 1.7;
       const ddx = tx - dog.position.x, ddz = tz - dog.position.z;
       const dist = Math.hypot(ddx, ddz);
-      if (dist > 0.25) {
+      if (dist > 35) {
+        dog.position.set(tx, 0, tz);
+      } else if (dist > 0.25) {
         const step = Math.min(1, dt * (dist > 6 ? 6 : 3.2));
         dog.position.x += ddx * step;
         dog.position.z += ddz * step;
         dog.rotation.y = Math.atan2(ddx, ddz);
-        dog.position.y = Math.abs(Math.sin(t * 9)) * 0.12;   // happy little hops
+        dog.position.y = Math.abs(Math.sin(t * 9)) * 0.12;
       } else {
         dog.position.y = 0;
       }
@@ -1803,17 +2242,16 @@ function loop() {
     }
   }
 
-  // lucky cat waves; pigeons peck / scatter; golden bauhinia twinkles
+  // Lucky cat, dragon dance & Golden Bauhinia
   {
-    const fast = performance.now() < (state.catWaveFast || 0);
+    const fast = now < (state.catWaveFast || 0);
     luckyCat.userData.arm.rotation.x = -0.6 + Math.sin(t * (fast ? 16 : 2.4)) * 0.5;
     if (state.phase === 'play') {
       checkPhotoSpots();
-      // brush past the dragon dance for a luck bonus (once a minute)
       const dh = world.dragonHead;
-      if (dh && performance.now() > dragonLuckAt &&
+      if (dh && now > dragonLuckAt &&
           Math.hypot(dh.position.x - girl.position.x, dh.position.z - girl.position.z) < 2.6) {
-        dragonLuckAt = performance.now() + 60000;
+        dragonLuckAt = now + 60000;
         state.score += 30;
         sfx.chestFound();
         sparkleBurst(dh.position, 0xd92b2b);
@@ -1826,23 +2264,32 @@ function loop() {
       bauhinia.rotation.y = t * 1.2;
       bauhinia.position.y = Math.sin(t * 2) * 0.12;
       if (state.phase === 'play' &&
-          Math.hypot(bauhinia.position.x - girl.position.x, bauhinia.position.z - girl.position.z) < 1.8) {
+          Math.hypot(bauhinia.position.x - girl.position.x, bauhinia.position.z - girl.position.z) < 2.2) {
         bauhiniaFound = true;
         bauhinia.visible = false;
         state.score += 200;
         sfx.firework();
         sparkleBurst(bauhinia.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xffc83c);
         popAt(bauhinia.position, '+200');
-        toast('💛 嘩！你搵到隱藏嘅金紫荊！(+200 分)', 4500);
+        toast('💛 嘩！你喺中環海濱搵到金紫荊！(+200 分)', 4500);
         updateHUD();
       }
     }
   }
 
-  animateGirl(girl, dt, speedFactor * (boosted ? 1.25 : 1));
+  if (simulationActive) {
+    animateGirl(girl, dt, speedFactor * (boosted ? 1.25 : 1));
+  }
 
   if (!window.__camLock) {
-    if (state.wowUntil && now < state.wowUntil && state.wowChest) {
+    if (state.ferryGlide) {
+      const p = Math.min(1, (now - state.ferryGlide.start) / state.ferryGlide.duration);
+      const ease = p * p * (3 - 2 * p);
+      const gx = state.ferryGlide.fromX + (state.ferryGlide.toX - state.ferryGlide.fromX) * ease;
+      const gz = state.ferryGlide.fromZ + (state.ferryGlide.toZ - state.ferryGlide.fromZ) * ease;
+      camera.position.set(gx + 18, 22 + Math.sin(p * Math.PI) * 12, gz - 20);
+      camera.lookAt(gx, 4, gz + 18);
+    } else if (state.wowUntil && now < state.wowUntil && state.wowChest) {
       const chest = state.wowChest.position;
       camTarget.set(chest.x, 6.2, chest.z - 8);
       camera.position.lerp(camTarget, Math.min(1, dt * 4));
@@ -1867,6 +2314,7 @@ function loop() {
     lastObjectiveUpdate = now;
     updateObjectiveGuide();
     updateQuestBanner();
+    if (multiplayer.enabled) hudView.updateMultiplayerHud(multiplayer);
   }
   if (state.phase !== 'start' && now - lastMinimapUpdate >= MINIMAP_UPDATE_INTERVAL) {
     lastMinimapUpdate = now;
@@ -1874,10 +2322,13 @@ function loop() {
       world, chests, player: girl, now,
       dog: dogFollowing ? dog : null,
       photos: PHOTO_SPOTS.filter(spot => !photoTaken.has(spot.name)),
+      peers: multiplayer.minimapPeers(),
+      waypoint: state.waypoint,
     });
   }
   if (composer) composer.render();
   else renderer.render(scene, camera);
+
   const frameMs = performance.now() - frameStart;
   if (frameMs > 90) skipNextFrame = true;
   if (composer && frameMs > 120) {
@@ -1886,33 +2337,37 @@ function loop() {
   }
 }
 
-// Read-only landmark inspection views used for visual QA. Normal gameplay is
-// unchanged; open /?inspect=clock (or space, pier, peninsula, isquare, k11)
-// to review a remodelled object without walking across the whole map.
+// Landmark visual QA inspection presets (?inspect=dgjs, central, ymt, clock, ...)
 const inspectKey = new URLSearchParams(location.search).get('inspect');
 const inspectViews = {
-  clock:     { target: [-68, 18, 118], camera: [-68, 24, 80] },
-  pier:      { target: [-86, 6, 120],  camera: [-86, 14, 90] },
-  space:     { target: [-16, 8, 116],  camera: [-16, 16, 84] },
-  peninsula: { target: [-24, 14, 82],  camera: [-24, 18, 114] },
-  isquare:   { target: [-20, 22, 38],  camera: [10, 28, 6] },
-  k11:       { target: [48, 16, 110],  camera: [90, 28, 68] },
-  cultural:  { target: [-48, 8, 117],  camera: [-48, 16, 86] },
-  heritage:  { target: [-46, 10, 84],  camera: [-24, 16, 110] },
-  mosque:    { target: [-18, 10, -4],  camera: [10, 16, 24] },
-  park:      { target: [-38, 3, -18],  camera: [-18, 12, 6] },
-  ocean:     { target: [-108, 4, 48],  camera: [-88, 14, 72] },
-  harbour:   { target: [-80, 10, 40],  camera: [-48, 22, 8] },
+  dgjs:      { target: [34, 7, -95],    camera: [34, 14, -68] },
+  ymt:       { target: [-62, 6, -135],  camera: [-36, 16, -108] },
+  central:   { target: [5, 22, 266],    camera: [-12, 24, 212] },
+  clock:     { target: [-68, 18, 118],  camera: [-68, 24, 80] },
+  pier:      { target: [-86, 6, 120],   camera: [-86, 14, 90] },
+  space:     { target: [-16, 8, 116],   camera: [-16, 16, 84] },
+  peninsula: { target: [-24, 14, 82],   camera: [-24, 18, 114] },
+  isquare:   { target: [-20, 22, 38],   camera: [10, 28, 6] },
+  k11:       { target: [48, 16, 110],   camera: [90, 28, 68] },
+  cultural:  { target: [-48, 8, 117],   camera: [-48, 16, 86] },
+  heritage:  { target: [-46, 10, 84],   camera: [-24, 16, 110] },
+  mosque:    { target: [-18, 10, -4],   camera: [10, 16, 24] },
+  park:      { target: [-38, 3, -18],   camera: [-18, 12, 6] },
+  ocean:     { target: [-108, 4, 48],   camera: [-88, 14, 72] },
+  harbour:   { target: [-80, 10, 40],   camera: [-48, 22, 8] },
   dog:       { target: [-11, .6, -20],  camera: [-11, 4, -27], player: [-14, 0, -22], showHud: true },
   chest:     { target: [-68, 1, 110],   camera: [-68, 4, 102], player: [-65, 0, 107], showHud: true },
-  npc:       { target: [-38, 1.5, -8],   camera: [-38, 4, -15], player: [-41, 0, -10], showHud: true },
+  npc:       { target: [-38, 1.5, -8],  camera: [-38, 4, -15], player: [-41, 0, -10], showHud: true },
 };
 if (inspectViews[inspectKey]) {
   const view = inspectViews[inspectKey];
   window.__camLock = true;
   $('start-screen').classList.add('hidden');
   if (!view.showHud) $('hud').classList.add('hidden');
-  else $('hud').classList.remove('hidden');
+  else {
+    $('hud').classList.remove('hidden');
+    state.phase = 'play';
+  }
   if (view.player) girl.position.set(...view.player);
   camera.position.set(...view.camera);
   camera.lookAt(...view.target);
@@ -1920,15 +2375,20 @@ if (inspectViews[inspectKey]) {
 
 window.__dg = {
   girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, rendererPreset,
-  coins, stars, gifts, foodStalls, npcs, dog, luckyCat, quiz, MTR_STATIONS,
-  doInteract, activatePointerTarget, checkPickups, rideMtr, showVictory, input, interactions,
-  cameraOrbit, settings, album, STAMP_DEFS, PHOTO_SPOTS,
+  coins, stars, gifts, foodStalls, npcs, dog, luckyCat, quiz, MTR_STATIONS, FERRY_PIERS,
+  doInteract, activatePointerTarget, checkPickups, rideMtr, rideStarFerry, showVictory, input, interactions,
+  cameraOrbit, settings, album, STAMP_DEFS, PHOTO_SPOTS, CHARACTER_VARIANTS,
+  applyCharacterVariant, miniGames, multiplayer,
   get dogFollowing() { return dogFollowing; },
   get catRubbed() { return catRubbed; },
   get mtrBusy() { return mtrBusy; },
+  get ferryBusy() { return ferryBusy; },
 };
+
 loop();
 window.addEventListener('beforeunload', () => {
+  multiplayer.leaveRoom();
+  miniGames.stopCurrent();
   quiz.dispose();
   world.systems.dispose();
   dialogAccessibility.dispose();

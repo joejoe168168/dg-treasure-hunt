@@ -1,152 +1,55 @@
-# DG Treasure Hunt · 尖沙咀尋寶記
+# DG Treasure Hunt · 女拔香江尋寶記
 
-A 3D treasure-hunt web game built with [three.js](https://threejs.org/), set in
-**Jordan / Tsim Sha Tsui, Hong Kong** at dusk, following the real street layout.
-Play as a schoolgirl in her white uniform with a royal-blue collar and waist belt and
-explore real landmarks — the Clock Tower, Star Ferry Pier, Cultural Centre, Space Museum,
-The Peninsula, 1881 Heritage, iSQUARE, Chungking Mansions, K11 MUSEA, Harbour City,
-Kowloon Park & Mosque, St Andrew's Church, Temple Street Night Market, Avenue of Stars
-and MTR stations — find all 16 treasure chests and climb the leaderboard!
+A 3D educational Hong Kong treasure-hunt web game built with [three.js](https://threejs.org/), centred around **Diocesan Girls' Junior School (拔萃女小學, 1 Jordan Road)** and spanning **four connected real-world Hong Kong districts**:
+- **Jordan (佐敦)** — DGJS Campus (1 Jordan Road), Australia Dairy Cafe strip, Temple Street Night Market, Tin Hau Temple, Jordan MTR
+- **Yau Ma Tei (油麻地)** — Former Yau Ma Tei Police Station (1922), Wholesale Fruit Market (1913), Red Brick Building, Banyan Square, Yau Ma Tei MTR
+- **Tsim Sha Tsui (尖沙咀)** — Clock Tower, Star Ferry Pier, Cultural Centre, Space Museum, HK Museum of Art, The Peninsula, 1881 Heritage, iSQUARE, Chungking Mansions, K11 MUSEA & Victoria Dockside, Harbour City, Kowloon Park & Mosque, St Andrew's Church, Avenue of Stars, TST MTR
+- **Central (中環 · Hong Kong Island)** — Board the **Star Ferry** or **MTR Tsuen Wan Line** across Victoria Harbour to explore Central Pier 7, the walkable Hong Kong Observation Wheel, Two IFC, Jardine House, Statue Square & Court of Final Appeal, HSBC Main Building, I.M. Pei's Bank of China Tower, HKCEC, and the green "Ding-Ding" Tramway backed by **Victoria Peak (太平山)**!
 
-## How to play
+## Highlights
 
-1. Enter your name, pick a **difficulty** and a **time of day**, then press **START**:
-   - 🟢 Easy (P1–P2) — 15s per question, ×1 score (default)
-   - 🟡 Medium (P3–P4) — 12s per question, ×1.5 score
-   - 🔴 Hard (P5–P6) — 10s per question, ×2 score
-   - 🌅 Morning (bright, default) or 🌃 Night (neon + Symphony of Lights) —
-     switchable in-game any time with the HUD button
-2. Find the **16 glowing treasure chests** at real TST landmarks (gold dots on the minimap).
-3. Each chest asks **3 multiple-choice questions** (Math / English / Chinese / General
-   knowledge) from a bank of **600 hand-written questions** (200 per difficulty,
-   50 per subject, calibrated to the HK curriculum) plus endless generated math.
-4. Fun along the way:
-   - 💰 Coins (+10) and ⭐ golden stars (+25) all over the streets
-   - 🎀 Mystery gifts — random +50/+100/+150 points or a speed boost
-   - 😋 Street-food stalls (egg tarts, fishballs, egg waffles…) — +15 and an 8s speed boost
-   - 💬 NPC schoolmates share Hong Kong fun facts, hints to the nearest chest, and +20
-   - 🐶 A **puppy** waits by Kowloon Park — pet it and it follows you for the whole hunt!
-   - 🐱 A **lucky cat (招財貓)** waves on the Nathan Road pavement — rub it once per
-     game for a surprise bonus (up to +88!)
-   - 🕊️ **Pigeon flocks** peck around the streets and scatter into the air as you run up
-   - 🚇 **Ride the MTR!** Walk up to the Jordan or TST station entrance and press `E`
-     to fast-travel to the other station
-   - 💛 A hidden **Golden Bauhinia** is tucked away somewhere on the map — find it
-     for a secret +200 bonus!
-   - 🧧 **Red packet rain!** Every minute or two, lucky red packets flutter down
-     around you — grab them quick for +20 each
-   - 🐉 A **dragon dance** parades up and down Nathan Road — brush past it for a
-     +30 luck bonus (once a minute)
-   - 📸 **Photo spots** at the Clock Tower and Avenue of Stars — stand on the glowing
-     ring for a camera flash and +25
-   - 🎡 The **Observation Wheel** turns on the far shore beside the island skyline
-   - 🚖 **Dodge the traffic!** Taxis, red double-deckers and HK minibuses cruise the
-     roads — get hit and you lose 10 points, so use the zebra crossings!
-   - 🎆 Answer all 3 correctly and **fireworks** light up the sky
-   - 🌃 Watch the **Symphony of Lights** beams sweeping over Victoria Harbour
-   - 🚁 A sightseeing **helicopter** circles the harbour with a blinking beacon
-   - 🕊️ **Seagulls** wheel over the promenade; 🏮 **red lanterns** sway above Temple St
-   - 🏮 Street life everywhere: working **pedestrian crossing lights** (flashing green
-     man!), **bamboo scaffolding** with a safety net, **laundry swaying** over Temple
-     Street, incense smoke at the **Tin Hau Temple**…
-   - ✨ On desktop, neon signs **bloom and glow** with real post-processing
-5. Scoring: correct answer +100 × multiplier plus a speed bonus; **streak combos**
-   (3+ correct in a row) earn growing bonuses; all 3 correct = perfect bonus; finish
-   fast for a completion time bonus!
-6. Gentle background music plays in-game — toggle it with the 🔊 button.
-7. Scores are **auto-saved**: locally in your browser, and — when deployed on
-   Vercel with a Blob store — to a 🌍 **global leaderboard** shared by all players.
+1. **5 Playable DGJS Schoolgirl Characters** (drafted with Nano Banana & rendered in 3D):
+   - All wear the authentic DGJS summer dress: flat angular pentagonal dark-navy neckline binding, left-chest white patch pocket with chevron navy welt & circular navy `DGS` monogram, tailored short sleeves with navy cuffs, navy waist belt, wide navy skirt hem band, white ankle socks, and black Mary Jane strap shoes.
+   - Choose between **Hailey** (Classic Pigtails), **Chloe** (Tall & Sporty), **Sophie** (Petite P1 Junior), **Charlotte** (Cheerful & Round with Braids & Glasses), and **Athena** (Slender P6 Prefect) on the Start Screen or live in Settings!
+2. **600 Validated HK Primary Curriculum Questions + Endless Procedural Math**:
+   - 🟢 **Easy (P1–P2)** · 🟡 **Medium (P3–P4)** · 🔴 **Hard (P5–P6)** across Maths, English, Chinese, and General Knowledge, with adaptive topic-mastery selection and `1`–`4` keyboard shortcuts.
+3. **3 Hong Kong & DGJS Mini-Games (`🎮 小遊戲`)**:
+   - 🎵 **DGJS Handbell Choir (`女拔手鈴音樂挑戰`)** — Listen and replay 5-bell melodies at the 1 Jordan Road campus gate (`1`–`5` keys or tap/click).
+   - 🧋 **HK Street Snack Rush (`街頭小食接接樂`)** — Catch falling egg waffles, egg tarts, curry fishballs, and milk tea in your bamboo basket while dodging chili sauce!
+   - 🕵️‍♀️ **HK Landmark Detective (`香江地標神探`)** — Match historic Hong Kong architectural clues to landmarks.
+4. **Live Multiplayer Room Co-op & Race (`👯 多人連線`)**:
+   - Enter a shared Room Code (e.g. `DG88`) to see classmates running through Hong Kong in 3D with their chosen character shape, live scores, minimap markers, and wave emotes (`👋`, `🎉`, `💡`) — works zero-latency across browser tabs via `BroadcastChannel` and across Wi-Fi/LAN or Vercel via `/api/room`, plus optional **AI Classmate Bots**!
+5. **Morning, Golden Sunset & Neon Night (`🌅 / 🌇 / 🌃`)** + **Interactive 4-District HK Map (`M`)**.
 
-## Session modes
+## Session Modes
 
-- **Full hunt** — complete all 16 landmark treasure chests.
-- **Quick hunt** — a focused three-chest session.
-- **Subject practice** — five chests using the selected subject only.
-- **Free exploration** — explore, collect and interact without chest goals or traffic penalties.
-- **Teacher mode** — the full hunt with no question timer or traffic penalty.
+- **Classic Hunt (`經典尋寶`)** — Complete the 16 classic TST & Jordan landmark chests.
+- **Grand HK Hunt (`全港大尋寶`)** — Complete all 24 chests across Yau Ma Tei, Jordan (DGJS), TST, and Central!
+- **Quick Hunt (`十分鐘快線`)** — 3 chests against a 10-minute session countdown.
+- **Balanced Practice (`三科練習`)** — 5 chests with one Maths, one English, and one Chinese question each.
+- **Free Exploration (`自由探索`)** — Roam all four districts, ride the Star Ferry & MTR, take Polaroids, and play mini-games with no timers or traffic penalties.
+- **Teacher Mode (`教師模式`)** — Full hunt without question timers or traffic penalties.
 
-## Controls
+## Run Locally
 
-| Action | Desktop | Mobile / Tablet |
-| --- | --- | --- |
-| Move | `WASD` or arrow keys | Floating joystick — touch anywhere on the lower screen |
-| Open chest / talk / pet / rub | `E` | 🎁 / 💬 / 🐶 / 🐱 button |
-| Orbit camera | Right-click and drag | Fixed follow camera |
-| Reset camera | `R` | Settings → Reset camera |
-| Pause / settings | `Esc` or ⚙️ | ⚙️ Settings |
-
-## Run it
-
-This is a Vite-powered static site. Three.js is installed locally, so the game
-does not depend on a runtime CDN import.
-Browsers block ES modules from `file://`, so run it through the included local
-server. Node.js 20 or newer is supported:
+Node.js 20+ is supported:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open http://localhost:8000. V1 is at `/` and the experimental comparison
-build is at `/v2/`.
+Open `http://localhost:8000/`.
 
-Useful verification commands:
+## Verification Commands
 
 ```bash
-npm run check         # JavaScript syntax and all 600 questions
-npm test              # gameplay smoke test
-npm run test:visual   # desktop/mobile controls and layout
-npm run test:functional # interactions, pickups, MTR, victory and saving
-npm run test:chests   # all 16 landmark chest locations
-npm run test:props    # scenery interaction check
-npm run test:performance # desktop/mobile FPS and long-frame audit
-```
-
-Generated reference screenshots are written to `test-artifacts/`.
-
-### If the game appears frozen
-
-Use the HTTP server URL (`http://127.0.0.1:8000/`), then do a hard refresh
-(`Ctrl+Shift+R` on Windows/Linux or `Cmd+Shift+R` on macOS) after pulling changes.
-The game now pauses world simulation behind the start screen and throttles the
-HUD, objective guide, and minimap work so those updates do not block rendering.
-The `buttons.js` “refresh_token 无效” message belongs to the surrounding Codex
-browser host, not this game bundle; it can be ignored when diagnosing game FPS.
-
-## V2 comparison build
-
-The redesigned museum version is available at http://localhost:8000/v2/.
-On Windows, double-click `START-V2.cmd` in the project root to start the local
-server and open V2 automatically. Do not open `v2/index.html` directly: browser
-security prevents JavaScript modules and Three.js from running over `file://`.
-
-## Deploy (Vercel)
-
-Vite builds the static V1 and V2 clients, plus one serverless function provides
-the global leaderboard:
-
-1. Import the repo on **Vercel** (Framework Preset: **Vite**, build command
-   `npm run build`, output directory `dist`).
-2. In the project's **Storage** tab, create / connect a **Blob** store
-   (e.g. `dg-treasure-hunt-blob`) with env prefix `BLOB` — this injects
-   `BLOB_READ_WRITE_TOKEN`, which `api/leaderboard.js` uses.
-3. Deploy. Scores now auto-save to the shared global leaderboard.
-
-Without the Blob store (or when running locally) the game gracefully falls back
-to the browser-local leaderboard.
-
-## Project structure
-
-```
-index.html          UI overlays (start, difficulty, HUD, quiz, results, leaderboard)
-css/style.css       All styling
-js/main.js          Game engine: loop, controls, camera, chests, pickups, quiz flow
-js/character.js     Procedural 3D girl model in uniform + walk animation
-js/world.js         Jordan/TST street grid, buildings, neon, harbour, park, market
-js/landmarks.js     Real TST landmarks (Clock Tower, Peninsula, K11, Mosque, …)
-js/questions.js     question engine + procedural math generator
-js/questions/       600 hand-written questions, one file per tier
-js/audio.js         WebAudio sound effects + background music (no audio files)
-js/leaderboard.js   global leaderboard client (+ localStorage fallback)
-api/leaderboard.js  Vercel serverless function — global board in Vercel Blob
+npm run check              # Syntax check, 600-question validation, core/question/leaderboard unit tests
+npm run build              # Full check + Vite production bundle
+npm test                   # Headless gameplay smoke test
+npm run test:accessibility # Semantic dialogs, focus trap, keyboard & symbolic feedback audit
+npm run test:functional    # Full desktop/mobile, mouse/touch/keyboard, modes, pickups, MTR & victory audit
+npm run test:performance   # Desktop & mobile FPS, frame-gap, draw-call, geometry & texture budget audit
+npm run test:chests        # Minimap orientation & collider reachability audit
+npm run test:visual        # Dress close-up, day/night & mobile touch joystick verification
 ```

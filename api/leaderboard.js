@@ -9,17 +9,39 @@ import { put, list } from '@vercel/blob';
 import { validateLeaderboardEntry } from '../js/app/leaderboard-validation.js';
 
 const PATHNAME = 'leaderboard.json';
-// accept any of the prefixes Vercel may have used when connecting the store
 const TOKEN =
   process.env.BLOB_READ_WRITE_TOKEN ||
   process.env.BLOB2_READ_WRITE_TOKEN ||
   Object.entries(process.env).find(([k]) => k.endsWith('_READ_WRITE_TOKEN'))?.[1];
 const MAX_ENTRIES = 50;
 
+// Basic per-instance burst rate limiter to prevent spam floods
+const rateWindow = new Map();
+function checkRateLimit(req) {
+  const ip = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'anon').split(',')[0].trim();
+  const now = Date.now();
+  const hits = (rateWindow.get(ip) || []).filter(ts => now - ts < 60000);
+  if (hits.length >= 20) return false;
+  hits.push(now);
+  rateWindow.set(ip, hits);
+  if (rateWindow.size > 500) {
+    const oldest = rateWindow.keys().next().value;
+    rateWindow.delete(oldest);
+  }
+  return true;
+}
+
+function parseBody(body) {
+  if (!body) return {};
+  if (typeof body === 'string') {
+    try { return JSON.parse(body); } catch { return {}; }
+  }
+  return body;
+}
+
 async function readBoard() {
   const { blobs } = await list({ prefix: PATHNAME, limit: 1, token: TOKEN });
   if (!blobs.length) return [];
-  // cache-bust: blob URLs are CDN-cached
   const res = await fetch(`${blobs[0].url}?t=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) return [];
   try {
@@ -56,14 +78,15 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const validation = validateLeaderboardEntry(req.body);
+      if (!checkRateLimit(req)) {
+        return res.status(429).json({ error: 'too many score submissions, try again shortly' });
+      }
+      const validation = validateLeaderboardEntry(parseBody(req.body));
       if (!validation.ok) return res.status(400).json({ error: validation.error });
       const entry = validation.entry;
 
       const board = await readBoard();
       board.push(entry);
-      // keep only each player's best run, so progress auto-saves
-      // mid-game never flood the board with duplicates
       const best = new Map();
       for (const e of board) {
         const k = e.name.toLowerCase();

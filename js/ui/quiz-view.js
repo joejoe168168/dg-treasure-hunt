@@ -9,7 +9,7 @@ export class QuizView {
     this.screen.classList.remove('hidden');
     this.category.textContent = category.label;
     this.category.className = `cat-badge ${category.cls}`;
-    this.progress.textContent = `第 ${index + 1} / ${total} 題`;
+    this.progress.textContent = `第 ${index + 1} / ${total} 題 · 按 1–4 快速作答`;
     this.question.textContent = item.q;
     this.feedback.className = 'hidden';
     this.answers.replaceChildren();
@@ -17,7 +17,9 @@ export class QuizView {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'answer-btn';
+      button.dataset.choiceIndex = String(choice);
       button.textContent = text;
+      button.setAttribute('data-key-hint', String(choice + 1));
       button.setAttribute('aria-label', `答案 ${choice + 1}: ${text}`);
       button.addEventListener('click', () => onAnswer(choice, button), { once: true });
       this.answers.appendChild(button);

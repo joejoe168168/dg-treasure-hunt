@@ -2,9 +2,9 @@
 <html lang="zh-HK">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>DG Treasure Hunt · 尖沙咀尋寶記</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>DG Treasure Hunt · 女拔香江尋寶記</title>
+<link rel="icon" href="assets/avatars/dg-crest.jpg">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -14,51 +14,95 @@
   <div id="start-screen" class="overlay" role="dialog" aria-modal="true" aria-labelledby="game-title">
     <div class="start-card">
       <div class="logo-area">
-        <div class="logo-badge">DG</div>
-        <h1 id="game-title" class="pixel-zh">尖沙咀尋寶記</h1>
-        <h2>Tsim Sha Tsui Treasure Hunt</h2>
+        <img class="logo-crest" src="assets/avatars/dg-crest.jpg" alt="DG Treasure Hunt Crest">
+        <h1 id="game-title" class="pixel-zh">女拔香江尋寶記</h1>
+        <h2>DGJS · Yau Ma Tei · Jordan · TST · Central</h2>
       </div>
       <p class="intro-text">
-        穿上整齊校服，漫遊佐敦及尖沙咀街頭！<br>
-        鐘樓、半島酒店、K11、太空館… 在 <b>16 個地標寶箱</b> 尋寶答題，<br>
-        沿途收集 ⭐ 金星、🎀 神秘禮物、🥚 街頭小食加速！<br>
-        Find all <b>16 treasure chests</b> at real TST landmarks!
+        穿上整齊白裙藍領校服，由<b>佐敦道一號拔萃女小學</b>出發，暢遊<b>油麻地、佐敦、尖沙咀</b>，仲可以<b>搭天星小輪或港鐵過海去中環</b>！<br>
+        挑戰題庫、敲響女拔手鈴、玩街頭小食神手，或同同學連線尋寶競賽！
       </p>
       <div class="name-entry">
-        <label for="player-name">輸入你的名字 Enter your name</label>
+        <label id="label-player-name" for="player-name">輸入你的名字 Enter your name</label>
         <input id="player-name" type="text" maxlength="14" placeholder="e.g. Hailey" autocomplete="off" autofocus>
-        <label>選擇難度 Difficulty</label>
+
+        <label id="label-char-select">選擇女拔同學角色 Choose your DGJS Girl (Same Uniform, 5 Shapes)</label>
+        <div id="character-row" class="character-row" role="group" aria-labelledby="label-char-select">
+          <button type="button" class="char-card selected" data-char="classic">
+            <img src="assets/avatars/classic.jpg" alt="Hailey">
+            <b>Hailey 希希</b>
+            <small>經典雙馬尾</small>
+          </button>
+          <button type="button" class="char-card" data-char="tall">
+            <img src="assets/avatars/tall.jpg" alt="Chloe">
+            <b>Chloe 晴晴</b>
+            <small>高挑運動型</small>
+          </button>
+          <button type="button" class="char-card" data-char="petite">
+            <img src="assets/avatars/petite.jpg" alt="Sophie">
+            <b>Sophie 柔柔</b>
+            <small>嬌小可愛型</small>
+          </button>
+          <button type="button" class="char-card" data-char="curvy">
+            <img src="assets/avatars/curvy.jpg" alt="Charlotte">
+            <b>Charlotte 樂樂</b>
+            <small>圓潤活潑型</small>
+          </button>
+          <button type="button" class="char-card" data-char="slender">
+            <img src="assets/avatars/slender.jpg" alt="Athena">
+            <b>Athena 雅雅</b>
+            <small>修長斯文型</small>
+          </button>
+        </div>
+
+        <label id="label-difficulty">選擇難度 Difficulty</label>
         <div id="difficulty-row">
-          <button class="diff-btn selected" data-diff="easy">🟢 初級<small>P1–P2 · 15s</small></button>
-          <button class="diff-btn" data-diff="medium">🟡 中級<small>P3–P4 · 12s ×1.5</small></button>
-          <button class="diff-btn" data-diff="hard">🔴 高級<small>P5–P6 · 10s ×2</small></button>
+          <button type="button" class="diff-btn selected" data-diff="easy">🟢 初級<small>P1–P2 · 15s</small></button>
+          <button type="button" class="diff-btn" data-diff="medium">🟡 中級<small>P3–P4 · 12s ×1.5</small></button>
+          <button type="button" class="diff-btn" data-diff="hard">🔴 高級<small>P5–P6 · 10s ×2</small></button>
         </div>
-        <label>時間 Time of day</label>
+
+        <label id="label-time">時間與光影 Time of day</label>
         <div id="time-row">
-          <button class="diff-btn time-btn selected" data-time="morning">🌅 早晨<small>Morning</small></button>
-          <button class="diff-btn time-btn" data-time="night">🌃 夜晚<small>Night</small></button>
+          <button type="button" class="diff-btn time-btn selected" data-time="morning">🌅 早晨<small>Morning</small></button>
+          <button type="button" class="diff-btn time-btn" data-time="sunset">🌇 黃昏<small>Sunset</small></button>
+          <button type="button" class="diff-btn time-btn" data-time="night">🌃 夜晚<small>Night</small></button>
         </div>
-        <label>遊戲模式 Session mode</label>
+
+        <label id="label-session">遊戲模式 Session mode</label>
         <div id="session-row" class="session-row">
-          <button class="diff-btn selected" data-session="full">🗺️ 完整<small>16 地標</small></button>
-          <button class="diff-btn" data-session="quick">⚡ 快線<small>3 寶箱 · 10 分鐘</small></button>
-          <button class="diff-btn" data-session="practice">📚 三科練習<small>數學 · 英文 · 中文</small></button>
-          <button class="diff-btn" data-session="explore">🌿 探索<small>無目標</small></button>
-          <button class="diff-btn" data-session="teacher">👩‍🏫 教師<small>無計時</small></button>
+          <button type="button" class="diff-btn selected" data-session="full">🗺️ 經典尋寶<small>16 地標</small></button>
+          <button type="button" class="diff-btn" data-session="grand">🌏 全港大尋寶<small>24 地標過海</small></button>
+          <button type="button" class="diff-btn" data-session="quick">⚡ 十分鐘快線<small>3 寶箱 · 10m</small></button>
+          <button type="button" class="diff-btn" data-session="practice">📚 三科練習<small>數 · 英 · 中</small></button>
+          <button type="button" class="diff-btn" data-session="explore">🌿 自由探索<small>四區漫遊</small></button>
+          <button type="button" class="diff-btn" data-session="teacher">👩‍🏫 教師模式<small>無計時</small></button>
         </div>
+
+        <label id="label-multiplayer">👯 多人連線同樂 Multiplayer Co-op / Race (Optional)</label>
+        <div class="mp-setup-box">
+          <label class="mp-check-label">
+            <input id="mp-enable-check" type="checkbox"> 開啟同房連線 Join Room
+          </label>
+          <input id="mp-room-input" type="text" maxlength="8" value="DG88" placeholder="房號 Room" aria-label="多人連線房號 Room Code">
+          <label class="mp-check-label">
+            <input id="mp-bots-check" type="checkbox"> 🤖 AI 同學陪跑
+          </label>
+        </div>
+
         <button id="start-btn" class="big-btn" disabled>開始遊戲 START!</button>
       </div>
       <div class="start-leaderboard">
         <h3>🏆 排行榜 Leaderboard</h3>
         <ol id="start-lb-list"></ol>
       </div>
-      <div class="controls-hint" style="margin-bottom:5px;color:#6f78a8">
-        🖱 Click or tap a chest, schoolmate, puppy, lucky cat or MTR entrance to interact
+      <div class="controls-hint" style="margin-bottom:5px;color:#5b6598">
+        🖱 點擊寶箱、同學、天星碼頭、港鐵站或女拔手鈴即可互動 · 按 M 開香港大地圖
       </div>
       <div class="controls-hint">
-        🖥️ WASD / 方向鍵移動 · E 開寶箱 &nbsp;|&nbsp; 📱 左搖桿移動 · 右按鈕開寶箱
+        🖥️ WASD / 方向鍵移動 · E 互動 · 1–4 答題 &nbsp;|&nbsp; 📱 左搖桿移動 · 右按鈕互動
       </div>
-      <div class="version-label">Version 1.2.0 · Development candidate</div>
+      <div class="version-label">Version 2.0.0 · DGJS Four-District Hong Kong Edition</div>
     </div>
   </div>
 
@@ -71,21 +115,36 @@
       <div class="hud-pill" id="hud-chests">寶箱 🎁 0 / 16</div>
       <div class="hud-pill hidden" id="hud-session-time">⏱ 10:00</div>
       <div class="hud-pill small" id="hud-coins">💰 0 &nbsp;⭐ 0</div>
-      <button class="hud-pill small" id="mute-btn" title="音樂開關 Music on/off">🔊 音樂</button>
-      <button class="hud-pill small" id="time-btn" title="日夜切換 Day / Night">🌃 夜晚</button>
-      <button class="hud-pill small" id="pause-btn" title="暫停及設定 Pause and settings">⚙️ 設定</button>
+      <button type="button" class="hud-pill small" id="mute-btn" title="音樂開關 Music on/off">🔊 音樂</button>
+      <button type="button" class="hud-pill small" id="time-btn" title="光影切換 Morning / Sunset / Night">🌅 早晨</button>
+      <button type="button" class="hud-pill small" id="map-open-btn" title="香港大地圖 Full HK Map (M)">🗺️ 地圖</button>
+      <button type="button" class="hud-pill small" id="minigame-open-btn" title="小遊戲中心 Mini-Games">🎮 小遊戲</button>
+      <button type="button" class="hud-pill small full-span" id="pause-btn" title="暫停及設定 Pause and settings">⚙️ 設定</button>
     </div>
-    <canvas id="minimap" width="180" height="180" role="img" aria-label="尖沙咀小地圖，金點是未開寶箱，粉紅點是玩家。"></canvas>
+
+    <div id="mp-hud-card" class="hidden" aria-live="polite">
+      <div class="mp-hud-head">
+        <b id="mp-room-label">👯 房號 DG88</b>
+        <div class="mp-emotes">
+          <button type="button" class="emote-btn" data-emote="👋" title="揮手 Wave">👋</button>
+          <button type="button" class="emote-btn" data-emote="🎉" title="歡呼 Cheer">🎉</button>
+          <button type="button" class="emote-btn" data-emote="💡" title="發現寶箱 Hint">💡</button>
+        </div>
+      </div>
+      <div id="mp-peer-list"></div>
+    </div>
+
+    <canvas id="minimap" width="180" height="180" role="img" title="點擊打開香港四區大地圖 Click to open full HK map" aria-label="香港尋寶小地圖：包含油麻地、佐敦女拔、尖沙咀、維多利亞港及中環。金點是未開寶箱，粉紅點是玩家。"></canvas>
     <div id="objective-guide" class="hidden" aria-live="polite">
       <span id="objective-arrow">⬆</span>
       <span><b id="objective-name">下一個寶箱</b><small id="objective-distance"></small></span>
-      <button id="hint-btn" title="顯示提示 Show hint" aria-label="顯示最近寶箱提示 Show nearest chest hint">💡</button>
+      <button type="button" id="hint-btn" title="顯示提示 Show hint" aria-label="顯示最近寶箱提示 Show nearest chest hint">💡</button>
     </div>
     <div id="tutorial-card" class="hidden" aria-live="polite">
       <span id="tutorial-progress">1 / 3</span>
       <b id="tutorial-title">先試吓行路 Move around</b>
       <small id="tutorial-text">用 WASD、方向鍵或畫面搖桿移動。</small>
-      <button id="tutorial-skip">跳過 Skip</button>
+      <button type="button" id="tutorial-skip">跳過 Skip</button>
     </div>
     <div id="interact-prompt" class="hidden">
       <span class="key-cap">E</span> 開寶箱 Open Chest!
@@ -96,7 +155,7 @@
     <div id="screen-reader-announcer" class="sr-only" role="status" aria-live="assertive"></div>
     <div id="quest-banner" class="hidden" aria-live="polite"></div>
     <div id="keepsake">
-      <button type="button" id="stamp-btn" title="印章簿 Stamp book" aria-label="打開印章簿 Open stamp book">🎫 0/4</button>
+      <button type="button" id="stamp-btn" title="印章簿 Stamp book" aria-label="打開印章簿 Open stamp book">🎫 0/6</button>
       <button type="button" id="album-btn" title="相片簿 Photo album" aria-label="打開相片簿 Open photo album">📷 0</button>
       <div id="album-thumbs"></div>
     </div>
@@ -105,9 +164,10 @@
     <div id="joystick-zone">
       <div id="joystick-base"><div id="joystick-knob"></div></div>
     </div>
-    <button id="action-btn" class="hidden" aria-label="互動 Interact">🎁</button>
+    <button type="button" id="action-btn" class="hidden" aria-label="互動 Interact">🎁</button>
   </div>
 
+  <!-- ============ PAUSE & SETTINGS ============ -->
   <div id="settings-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="settings-card">
       <h2 id="settings-title">⚙️ 暫停及設定<br><small>Pause & Settings</small></h2>
@@ -120,6 +180,15 @@
       <label><input id="fixed-camera-setting" type="checkbox"> 兒童固定鏡頭 Fixed camera</label>
       <label>🎵 音樂 Music <input id="music-volume-setting" type="range" min="0" max="1" step="0.1" value="1"></label>
       <label>🔔 音效 Effects <input id="effects-volume-setting" type="range" min="0" max="1" step="0.1" value="1"></label>
+      <label>👧 女拔同學造型 Character
+        <select id="character-setting">
+          <option value="classic">Hailey 希希 · 經典雙馬尾</option>
+          <option value="tall">Chloe 晴晴 · 高挑運動型</option>
+          <option value="petite">Sophie 柔柔 · 嬌小可愛型</option>
+          <option value="curvy">Charlotte 樂樂 · 圓潤活潑型</option>
+          <option value="slender">Athena 雅雅 · 修長斯文型</option>
+        </select>
+      </label>
       <label>語言 Language
         <select id="language-setting"><option value="bilingual">中英雙語</option><option value="zh-HK">繁體中文</option><option value="en">English</option></select>
       </label>
@@ -127,7 +196,7 @@
         <select id="text-size-setting"><option value="standard">標準 Standard</option><option value="large">大 Large</option></select>
       </label>
       <label>畫質 Quality
-        <select id="quality-setting"><option value="auto">自動 Auto</option><option value="high">高 High</option><option value="low">低 Low</option></select>
+        <select id="quality-setting"><option value="auto">自動 Auto</option><option value="high">高 High</option><option value="medium">中 Medium</option><option value="low">低 Low</option></select>
       </label>
       <label><input id="online-scores-setting" type="checkbox" checked> 使用網上排行榜 Online leaderboard</label>
       <small class="privacy-note">關閉後所有分數只會留在這部裝置。Turn off to keep scores on this device only.</small>
@@ -135,8 +204,8 @@
         <h3 id="mastery-title">📚 學習進度 Learning progress</h3>
         <div id="mastery-summary-list"></div>
       </section>
-      <button id="camera-reset-btn" class="secondary-btn">🎥 重設鏡頭 Reset camera</button>
-      <button id="resume-btn" class="big-btn">繼續遊戲 Resume</button>
+      <button type="button" id="camera-reset-btn" class="secondary-btn">🎥 重設鏡頭 Reset camera</button>
+      <button type="button" id="resume-btn" class="big-btn">繼續遊戲 Resume</button>
     </div>
   </div>
 
@@ -160,25 +229,54 @@
       <div id="chest-result-emoji">🎉</div>
       <h2 id="chest-result-title">Treasure Found!</h2>
       <p id="chest-result-text"></p>
-      <button id="chest-continue-btn" class="big-btn">繼續尋寶 Continue!</button>
+      <button type="button" id="chest-continue-btn" class="big-btn">繼續尋寶 Continue!</button>
     </div>
   </div>
 
+  <!-- ============ PHOTO ALBUM ============ -->
   <div id="album-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="album-title">
     <div class="album-card">
-      <h2 id="album-title" class="pixel-zh">📷 尖沙咀影相簿<br><small>TST Photo Album</small></h2>
+      <h2 id="album-title" class="pixel-zh">📷 香江影相簿<br><small>Hong Kong Photo Album</small></h2>
       <div id="album-grid"></div>
-      <p id="album-empty" class="album-empty">行去發光嘅影相位，影低鐘樓、星光大道同太空館！</p>
-      <button id="album-close-btn" class="big-btn">返去尋寶 Back</button>
+      <p id="album-empty" class="album-empty">行去發光嘅影相位，影低女拔校舍、鐘樓、星光大道、太空館、香港摩天輪同中銀大廈！</p>
+      <button type="button" id="album-close-btn" class="big-btn">返去尋寶 Back</button>
     </div>
   </div>
 
+  <!-- ============ STAMP BOOK ============ -->
   <div id="stamp-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="stamp-title">
     <div class="stamp-card">
       <h2 id="stamp-title" class="pixel-zh">🎫 尋寶印章簿<br><small>Treasure Stamps</small></h2>
       <div id="stamp-grid"></div>
-      <p id="stamp-hint">完成四個小任務，收集晒印章！</p>
-      <button id="stamp-close-btn" class="big-btn">返去尋寶 Back</button>
+      <p id="stamp-hint">完成六個香港探索小任務，收集晒印章贏取大獎！</p>
+      <button type="button" id="stamp-close-btn" class="big-btn">返去尋寶 Back</button>
+    </div>
+  </div>
+
+  <!-- ============ INTERACTIVE FULL HK MAP ============ -->
+  <div id="map-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="map-modal-title">
+    <div class="map-card">
+      <h2 id="map-modal-title" class="pixel-zh">🗺️ 香港四區尋寶地圖<br><small>Yau Ma Tei · Jordan (DGJS) · TST · Central</small></h2>
+      <canvas id="full-map-canvas" width="420" height="440"></canvas>
+      <p class="map-legend">🟡 未開寶箱 &nbsp; 🟢 已完成 &nbsp; 🩷 你的位置 &nbsp; 🩵 連線同學 &nbsp; 點擊地圖設定導航標記！</p>
+      <div class="district-shuttle-row">
+        <button type="button" class="shuttle-btn" data-shuttle="dgjs">🏫 拔萃女小學</button>
+        <button type="button" class="shuttle-btn" data-shuttle="ymt">🏮 油麻地警署</button>
+        <button type="button" class="shuttle-btn" data-shuttle="tst">🕰️ 尖沙咀鐘樓</button>
+        <button type="button" class="shuttle-btn" data-shuttle="central">🎡 中環海濱</button>
+      </div>
+      <button type="button" id="map-close-btn" class="big-btn">返去尋寶 Back to Hunt</button>
+    </div>
+  </div>
+
+  <!-- ============ MINI-GAMES ARCADE ============ -->
+  <div id="minigame-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="minigame-title">
+    <div class="minigame-card">
+      <h2 id="minigame-title" class="pixel-zh">🎮 香港尋寶小遊戲中心</h2>
+      <p id="minigame-sub" class="minigame-sub">挑戰女拔手鈴、街頭小食神手或地標神探！</p>
+      <div id="minigame-stage"></div>
+      <div id="minigame-status" class="minigame-status" role="status" aria-live="polite"></div>
+      <button type="button" id="minigame-close-btn" class="big-btn">返回街頭 Back to Street</button>
     </div>
   </div>
 
@@ -192,7 +290,7 @@
         <h3>🏆 排行榜 Leaderboard</h3>
         <ol id="victory-lb-list"></ol>
       </div>
-      <button id="replay-btn" class="big-btn">再玩一次 Play Again!</button>
+      <button type="button" id="replay-btn" class="big-btn">再玩一次 Play Again!</button>
     </div>
   </div>
 

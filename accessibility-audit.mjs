@@ -23,7 +23,7 @@ const structure = await page.evaluate(() => {
   };
 });
 assert.deepEqual(structure.duplicates, []);
-assert.equal(structure.dialogs, 5);
+assert.equal(structure.dialogs, 9);
 assert.equal(structure.invalidDialogs, 0);
 assert.equal(structure.initialFocus, 'player-name');
 

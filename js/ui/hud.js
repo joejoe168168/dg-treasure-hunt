@@ -1,5 +1,6 @@
 export class GameHud {
   constructor({ document, isTouch, map, roads }) {
+    this.doc = document;
     this.isTouch = isTouch;
     this.map = map;
     this.roads = roads;
@@ -21,6 +22,8 @@ export class GameHud {
     this.hintButton = document.getElementById('hint-btn');
     this.minimap = document.getElementById('minimap');
     this.context = this.minimap.getContext('2d');
+    this.fullMapCanvas = document.getElementById('full-map-canvas');
+    this.fullMapCtx = this.fullMapCanvas?.getContext('2d') || null;
     this.toastTimer = null;
     this.stampBtn = document.getElementById('stamp-btn');
     this.albumBtn = document.getElementById('album-btn');
@@ -29,6 +32,9 @@ export class GameHud {
     this.albumGrid = document.getElementById('album-grid');
     this.albumEmpty = document.getElementById('album-empty');
     this.stampGrid = document.getElementById('stamp-grid');
+    this.mpHudCard = document.getElementById('mp-hud-card');
+    this.mpRoomLabel = document.getElementById('mp-room-label');
+    this.mpPeerList = document.getElementById('mp-peer-list');
   }
 
   update(state, totalChests) {
@@ -45,9 +51,25 @@ export class GameHud {
     }
   }
 
+  updateMultiplayerHud(mp) {
+    if (!this.mpHudCard) return;
+    this.mpHudCard.classList.toggle('hidden', !mp?.enabled);
+    if (!mp?.enabled) return;
+    if (this.mpRoomLabel) this.mpRoomLabel.textContent = `👯 房號 ${mp.roomCode}`;
+    if (this.mpPeerList) {
+      const board = mp.scoreboard().slice(0, 4);
+      this.mpPeerList.replaceChildren(...board.map(item => {
+        const row = this.doc.createElement('div');
+        row.className = 'mp-peer-row' + (item.self ? ' self' : '');
+        row.innerHTML = `<span>${item.name}</span><b>${item.score}</b>`;
+        return row;
+      }));
+    }
+  }
+
   popScore(text, clientX, clientY) {
     if (!this.scorePops) return;
-    const el = document.createElement('div');
+    const el = this.doc.createElement('div');
     el.className = 'score-pop';
     el.textContent = text;
     el.style.left = `${clientX}px`;
@@ -89,7 +111,7 @@ export class GameHud {
   showObjective({ hint, distance, angle, inactive }) {
     this.objectiveArrow.style.transform = `rotate(${angle}rad)`;
     this.objectiveName.textContent = hint;
-    this.objectiveDistance.textContent = `最近寶箱 · ${Math.round(distance)}m`;
+    this.objectiveDistance.textContent = `目標距離 · ${Math.round(distance)}m`;
     this.hintButton.classList.toggle('attention', inactive);
     this.objective.classList.remove('hidden');
   }
@@ -105,11 +127,11 @@ export class GameHud {
   hideQuest() { this.questBanner?.classList.add('hidden'); }
 
   setStamps(stamps, defs) {
-    const earned = Object.values(stamps).filter(Boolean).length;
+    const earned = defs.filter(d => stamps[d.id]).length;
     if (this.stampBtn) this.stampBtn.textContent = `🎫 ${earned}/${defs.length}`;
     if (!this.stampGrid) return;
     this.stampGrid.replaceChildren(...defs.map(def => {
-      const slot = document.createElement('div');
+      const slot = this.doc.createElement('div');
       slot.className = 'stamp-slot' + (stamps[def.id] ? ' earned' : '');
       slot.innerHTML = `<div class="stamp-emoji">${def.emoji}</div><b>${def.title}</b><small>${stamps[def.id] ? def.done : def.hint}</small>`;
       return slot;
@@ -119,9 +141,9 @@ export class GameHud {
   addPolaroid({ name, dataUrl, album }) {
     if (this.albumBtn) this.albumBtn.textContent = `📷 ${album.length}`;
     if (this.albumThumbs && dataUrl) {
-      const thumb = document.createElement('div');
+      const thumb = this.doc.createElement('div');
       thumb.className = 'polaroid-thumb';
-      const img = document.createElement('img');
+      const img = this.doc.createElement('img');
       img.alt = name;
       img.src = dataUrl;
       thumb.appendChild(img);
@@ -135,12 +157,12 @@ export class GameHud {
     const empty = !album.length;
     this.albumEmpty?.classList.toggle('hidden', !empty);
     this.albumGrid.replaceChildren(...album.map(item => {
-      const fig = document.createElement('figure');
+      const fig = this.doc.createElement('figure');
       fig.className = 'polaroid';
-      const img = document.createElement('img');
+      const img = this.doc.createElement('img');
       img.alt = item.name;
       img.src = item.dataUrl || '';
-      const cap = document.createElement('figcaption');
+      const cap = this.doc.createElement('figcaption');
       cap.textContent = item.name;
       fig.append(img, cap);
       return fig;
@@ -149,49 +171,154 @@ export class GameHud {
 
   clearHintAttention() { this.hintButton.classList.remove('attention'); }
 
-  mapPoint(x, z) {
+  mapPoint(x, z, width = this.minimap.width, height = this.minimap.height) {
     return [
-      (this.map.maxX - x) / (this.map.maxX - this.map.minX) * this.minimap.width,
-      (this.map.maxZ - z) / (this.map.maxZ - this.map.minZ) * this.minimap.height,
+      (this.map.maxX - x) / (this.map.maxX - this.map.minX) * width,
+      (this.map.maxZ - z) / (this.map.maxZ - this.map.minZ) * height,
     ];
   }
 
-  drawMinimap({ world, chests, player, now, dog = null, photos = [] }) {
-    const context = this.context, minimap = this.minimap;
-    context.clearRect(0, 0, minimap.width, minimap.height);
-    context.fillStyle = 'rgba(15,18,52,0.9)'; context.fillRect(0, 0, minimap.width, minimap.height);
-    context.fillStyle = '#16335e';
-    const [, waterY] = this.mapPoint(0, 124); context.fillRect(0, 0, minimap.width, waterY);
-    context.strokeStyle = '#4a5170';
+  worldFromMap(px, py, width, height) {
+    return {
+      x: this.map.maxX - (px / width) * (this.map.maxX - this.map.minX),
+      z: this.map.maxZ - (py / height) * (this.map.maxZ - this.map.minZ),
+    };
+  }
+
+  renderMapSurface(context, width, height, { world, chests, player, now, dog = null, photos = [], peers = [], waypoint = null, detailed = false }) {
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = 'rgba(18, 22, 58, 0.94)';
+    context.fillRect(0, 0, width, height);
+
+    // Victoria Harbour water channel between Kowloon (z=130) and Central HK Island (z=216)
+    const [, centralShoreY] = this.mapPoint(0, 216, width, height);
+    const [, kowloonShoreY] = this.mapPoint(0, 130, width, height);
+    context.fillStyle = '#124a78';
+    context.fillRect(0, centralShoreY, width, kowloonShoreY - centralShoreY);
+
+    // Dashed Star Ferry harbour crossing route
+    const [tstFx, tstFy] = this.mapPoint(-86, 118, width, height);
+    const [cenFx, cenFy] = this.mapPoint(-42, 222, width, height);
+    context.save();
+    context.setLineDash([4, 4]);
+    context.strokeStyle = 'rgba(138, 232, 255, 0.7)';
+    context.lineWidth = detailed ? 2.2 : 1.2;
+    context.beginPath();
+    context.moveTo(tstFx, tstFy);
+    context.lineTo(cenFx, cenFy);
+    context.stroke();
+    context.restore();
+
+    // Street grid
+    context.strokeStyle = '#525b7e';
     for (const road of this.roads) {
-      context.lineWidth = Math.max(2, (road.vertical ? road.w : road.d) / 5);
-      const a = road.vertical ? this.mapPoint(road.x, road.z - road.d / 2) : this.mapPoint(road.x - road.w / 2, road.z);
-      const b = road.vertical ? this.mapPoint(road.x, road.z + road.d / 2) : this.mapPoint(road.x + road.w / 2, road.z);
-      context.beginPath(); context.moveTo(a[0], a[1]); context.lineTo(b[0], b[1]); context.stroke();
+      context.lineWidth = Math.max(detailed ? 3 : 2, (road.vertical ? road.w : road.d) / (detailed ? 3.2 : 5.5));
+      const a = road.vertical
+        ? this.mapPoint(road.x, road.z - road.d / 2, width, height)
+        : this.mapPoint(road.x - road.w / 2, road.z, width, height);
+      const b = road.vertical
+        ? this.mapPoint(road.x, road.z + road.d / 2, width, height)
+        : this.mapPoint(road.x + road.w / 2, road.z, width, height);
+      context.beginPath();
+      context.moveTo(a[0], a[1]);
+      context.lineTo(b[0], b[1]);
+      context.stroke();
     }
+
+    // Buildings & park footprints
+    const scale = detailed ? 1.8 : 1;
     for (const item of world.minimapItems) {
-      const [x, y] = this.mapPoint(item.x, item.z); context.fillStyle = item.color;
-      context.fillRect(x - item.r / 2, y - item.r / 2, item.r, item.r);
+      const [x, y] = this.mapPoint(item.x, item.z, width, height);
+      context.fillStyle = item.color;
+      const r = item.r * scale;
+      context.fillRect(x - r / 2, y - r / 2, r, r);
     }
+
+    // District labels on full map
+    if (detailed) {
+      context.font = 'bold 13px "Microsoft JhengHei", "Segoe UI", sans-serif';
+      context.textAlign = 'center';
+      const labels = [
+        [0, 268, '🏙️ 中環 CENTRAL', '#8be9ff'],
+        [0, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
+        [-10, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
+        [34, -95, '🏫 拔萃女小學 DGJS', '#ff9ec2'],
+        [-5, -76, '🚇 佐敦 JORDAN', '#e2d8ff'],
+        [-30, -142, '🏮 油麻地 YAU MA TEI', '#ffb878'],
+      ];
+      for (const [lx, lz, text, col] of labels) {
+        const [px, py] = this.mapPoint(lx, lz, width, height);
+        context.fillStyle = 'rgba(10,14,38,0.72)';
+        const tw = context.measureText(text).width + 12;
+        context.fillRect(px - tw / 2, py - 9, tw, 18);
+        context.fillStyle = col;
+        context.fillText(text, px, py + 4);
+      }
+    }
+
+    // Unopened active chests (pulsing gold)
     const pulse = .6 + Math.sin(now / 250) * .4;
     for (const chest of chests) {
-      if (chest.userData.opened || chest.userData.active === false) continue;
-      const [x, y] = this.mapPoint(chest.position.x, chest.position.z);
-      context.fillStyle = `rgba(255, 211, 92, ${.5 + pulse * .5})`;
-      context.beginPath(); context.arc(x, y, 3.5 + pulse * 2, 0, 7); context.fill();
+      if (chest.userData.active === false) continue;
+      const [x, y] = this.mapPoint(chest.position.x, chest.position.z, width, height);
+      if (chest.userData.opened) {
+        if (detailed) {
+          context.fillStyle = 'rgba(120, 220, 150, 0.7)';
+          context.beginPath(); context.arc(x, y, 4, 0, 7); context.fill();
+        }
+        continue;
+      }
+      context.fillStyle = `rgba(255, 211, 92, ${.55 + pulse * .45})`;
+      context.beginPath();
+      context.arc(x, y, (detailed ? 5.5 : 3.2) + pulse * 1.8, 0, 7);
+      context.fill();
     }
+
+    // Photo spots
     for (const photo of photos || []) {
-      const [px, py] = this.mapPoint(photo.x, photo.z);
+      const [px, py] = this.mapPoint(photo.x, photo.z, width, height);
       context.fillStyle = '#7df0ff';
-      context.beginPath(); context.arc(px, py, 3, 0, 7); context.fill();
+      context.beginPath(); context.arc(px, py, detailed ? 4.5 : 2.8, 0, 7); context.fill();
     }
+
+    // Custom waypoint pin
+    if (waypoint) {
+      const [wx, wy] = this.mapPoint(waypoint.x, waypoint.z, width, height);
+      context.strokeStyle = '#ff6b8b';
+      context.lineWidth = 2.5;
+      context.beginPath(); context.arc(wx, wy, 7 + pulse * 3, 0, 7); context.stroke();
+    }
+
+    // Puppy
     if (dog) {
-      const [dx, dy] = this.mapPoint(dog.position.x, dog.position.z);
+      const [dx, dy] = this.mapPoint(dog.position.x, dog.position.z, width, height);
       context.fillStyle = '#c89058';
-      context.beginPath(); context.arc(dx, dy, 3.5, 0, 7); context.fill();
+      context.beginPath(); context.arc(dx, dy, detailed ? 4.5 : 3.2, 0, 7); context.fill();
     }
-    const [x, y] = this.mapPoint(player.position.x, player.position.z);
-    context.fillStyle = '#ff8fb6'; context.beginPath(); context.arc(x, y, 5, 0, 7); context.fill();
+
+    // Multiplayer peers (cyan-mint dots)
+    for (const peer of peers || []) {
+      const [px, py] = this.mapPoint(peer.x, peer.z, width, height);
+      context.fillStyle = '#5cffe8';
+      context.beginPath(); context.arc(px, py, detailed ? 5.5 : 3.8, 0, 7); context.fill();
+      if (detailed && peer.name) {
+        context.fillStyle = '#5cffe8';
+        context.font = 'bold 11px sans-serif';
+        context.fillText(peer.name, px, py - 9);
+      }
+    }
+
+    // Player dot (#ff8fb6 pink — exact RGB tested by chest-check.mjs!)
+    const [x, y] = this.mapPoint(player.position.x, player.position.z, width, height);
+    context.fillStyle = '#ff8fb6';
+    context.beginPath(); context.arc(x, y, detailed ? 7 : 5, 0, 7); context.fill();
     context.strokeStyle = '#fff'; context.lineWidth = 2; context.stroke();
+  }
+
+  drawMinimap(params) {
+    this.renderMapSurface(this.context, this.minimap.width, this.minimap.height, { ...params, detailed: false });
+    if (this.fullMapCtx && !this.doc.getElementById('map-screen')?.classList.contains('hidden')) {
+      this.renderMapSurface(this.fullMapCtx, this.fullMapCanvas.width, this.fullMapCanvas.height, { ...params, detailed: true });
+    }
   }
 }

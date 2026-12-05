@@ -9,10 +9,13 @@ export const GAME_CONFIG = Object.freeze({
     dog: 4.2,
     cat: 4.2,
     mtr: 7.5,
+    ferry: 8.5,
+    bell: 4.8,
   }),
 });
 
 export const STORAGE_KEYS = Object.freeze({
   tutorial: 'dg-treasure-hunt-tutorial-v1',
   settings: 'dg-treasure-hunt-settings-v1',
+  character: 'dg-treasure-hunt-character-v1',
 });

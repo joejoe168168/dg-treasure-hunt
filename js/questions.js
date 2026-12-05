@@ -134,10 +134,39 @@ function makeMathQuestion(diff) {
         if (v > 0 && v !== ans) opts.add(v);
       }
       const arr = shuffle([...opts]);
-      return { cat: 'math', q, a: arr.map(String), c: arr.indexOf(ans) };
+      return {
+        cat: 'math',
+        q,
+        a: arr.map(String),
+        c: arr.indexOf(ans),
+        id: `dg-proc-${diff}-math-${stableQuestionHash(q)}`,
+        schemaVersion: QUESTION_SCHEMA_VERSION,
+        yearLevel: YEAR_LEVELS[diff] || 'P1–P2',
+        subject: 'math',
+        topic: TOPICS.math,
+        skill: SKILLS.math,
+        language: 'zh-HK',
+        source: 'DGJS procedural math generator',
+        reviewer: 'DGJS curriculum review',
+        reviewStatus: 'pending-curriculum-signoff',
+      };
     }
   }
-  return { cat: 'math', q, ...buildChoices(ans, spread) };
+  return {
+    cat: 'math',
+    q,
+    ...buildChoices(ans, spread),
+    id: `dg-proc-${diff}-math-${stableQuestionHash(q)}`,
+    schemaVersion: QUESTION_SCHEMA_VERSION,
+    yearLevel: YEAR_LEVELS[diff] || 'P1–P2',
+    subject: 'math',
+    topic: TOPICS.math,
+    skill: SKILLS.math,
+    language: 'zh-HK',
+    source: 'DGJS procedural math generator',
+    reviewer: 'DGJS curriculum review',
+    reviewStatus: 'pending-curriculum-signoff',
+  };
 }
 
 // ------------------------------------------------------------
