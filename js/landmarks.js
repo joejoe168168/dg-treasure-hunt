@@ -242,7 +242,7 @@ function portholeMaterial() {
 }
 
 // Cached GLB loader so shared landmarks, vehicles & modular HK buildings parse once and clone cleanly
-const GLB_VERSION = 'v=2.3';
+const GLB_VERSION = 'v=2.3.1';
 const glbCache = new Map();
 export function loadGlbTemplate(url) {
   const versionedUrl = url.includes('?') ? `${url}&${GLB_VERSION}` : `${url}?${GLB_VERSION}`;
