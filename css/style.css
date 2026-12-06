@@ -42,8 +42,7 @@
 #objective-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #objective-distance { font-size: 11px; color: #5b6594; }
 #hint-btn { border: 0; border-radius: 10px; padding: 7px; background: #fff2b5; cursor: pointer; }
-#hint-btn.attention { animation: hint-pulse .9s infinite alternate; }
-@keyframes hint-pulse { to { transform: scale(1.18); box-shadow: 0 0 0 6px rgba(255,211,92,.32); } }
+#hint-btn.attention { box-shadow: 0 0 0 4px rgba(255,211,92,.65); background: #ffe47a; }
 
 #tutorial-card {
   position: fixed; left: 50%; bottom: 22px; z-index: 18; transform: translateX(-50%);
@@ -325,10 +324,9 @@ html, body {
 #hud-name, #hud-score, #hud-chests, #hud-session-time, #hud-streak, #hud-coins, .hud-pill.full-span { grid-column: 1 / -1; }
 #hud-score, #hud-chests, #hud-session-time, #hud-streak { border-top: 1px solid rgba(255,255,255,.14); }
 #hud-streak { color: #ffd35c; text-align: center; letter-spacing: .5px; }
-#hud-streak.hot { background: #b52845; color: #fff; animation: timer-pulse .8s ease-in-out infinite; }
+#hud-streak.hot { background: #b52845; color: #fff; }
 #hud-session-time { color: #ffe58a; text-align: center; }
-#hud-session-time.urgent { color: #fff; background: #b52845; animation: timer-pulse 1s ease-in-out infinite; }
-@keyframes timer-pulse { 50% { transform: scale(1.04); } }
+#hud-session-time.urgent { color: #fff; background: #b52845; }
 button.hud-pill { text-align: center; background: rgba(255,255,255,.11); pointer-events: auto; cursor: pointer; font-family: inherit; }
 button.hud-pill:hover { background: rgba(255,211,92,.24); }
 .hud-pill.small { font-size: 12.5px; padding: 5px 8px; }
@@ -365,19 +363,21 @@ button.hud-pill:active { transform: scale(.94); }
 }
 
 #interact-prompt {
-  position: absolute; bottom: 25vh; left: 50%; transform: translateX(-50%);
-  background: rgba(20, 24, 66, .92);
+  position: absolute; bottom: 25vh; left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  background: rgba(20, 24, 66, .95);
   border: 2px solid var(--dg-gold);
   color: #fff; font-size: 16.5px; font-weight: 700;
   padding: 10px 22px; border-radius: 14px;
-  animation: bounce-soft 1s infinite ease-in-out;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .42);
   pointer-events: auto; cursor: pointer;
 }
-#interact-prompt:hover { background: rgba(35, 43, 105, .96); border-color: #fff0b2; }
+#interact-prompt:hover { background: rgba(35, 43, 105, .98); border-color: #fff0b2; }
 #interact-prompt::after { content: "  ·  🖱 Click / Tap"; color: #ffeaa5; font-size: 12px; white-space: nowrap; }
 body.touch-device #interact-prompt .key-cap { display: none; }
 body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; }
-@keyframes bounce-soft { 0%,100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-7px); } }
 .key-cap {
   display: inline-block; background: var(--dg-gold); color: #5b3d00;
   border-radius: 7px; padding: 2px 10px; margin-right: 6px;
@@ -560,18 +560,26 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
 .minigame-choice-card b { font-size: 15px; color: var(--dg-blue); }
 .minigame-choice-card small { font-size: 11.5px; color: #7580ad; font-weight: 700; }
 .minigame-choice-card p { font-size: 12px; color: #475075; margin-top: 2px; line-height: 1.4; }
-.minigame-status { font-weight: 800; color: var(--dg-blue); margin: 8px 0 12px; min-height: 22px; font-size: 14px; }
+.minigame-status { font-weight: 800; color: var(--dg-blue); margin: 8px 0 10px; min-height: 22px; font-size: 13.5px; }
+.mg-song-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.mg-song-pill {
+  border: 2px solid #c6d0f2; border-radius: 999px; padding: 5px 11px;
+  background: #f2f5ff; color: var(--dg-blue); font-size: 11.5px; font-weight: 800; cursor: pointer;
+}
+.mg-song-pill.active { background: var(--dg-blue); color: #ffd85c; border-color: var(--dg-blue); }
+.rhythm-canvas, .viewfinder-canvas { cursor: pointer; margin-bottom: 6px; }
+.mg-back-btn { margin-top: 8px; padding: 8px; font-size: 12.5px; }
 
-.bell-row { display: flex; justify-content: center; gap: 6px; margin: 12px 0; flex-wrap: nowrap; }
+.bell-row { display: flex; justify-content: center; gap: 6px; margin: 8px 0 4px; flex-wrap: nowrap; }
 .bell-btn {
-  flex: 1 1 0; min-width: 52px; max-width: 84px; height: 92px; border-radius: 15px;
+  flex: 1 1 0; min-width: 52px; max-width: 84px; height: 68px; border-radius: 14px;
   border: 3px solid var(--bell-color, #ffd35c);
   background: #fff; cursor: pointer; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 4px;
-  box-shadow: 0 5px 0 rgba(43,63,140,.18); transition: transform .1s, background .15s;
+  align-items: center; justify-content: center; gap: 2px;
+  box-shadow: 0 4px 0 rgba(43,63,140,.18); transition: transform .08s, background .12s;
   touch-action: manipulation;
 }
-.bell-btn .bell-emoji { font-size: 28px; }
+.bell-btn .bell-emoji { font-size: 22px; }
 .bell-btn b { font-size: 11.5px; color: #243063; white-space: nowrap; }
 .bell-btn.ringing, .bell-btn:active {
   transform: translateY(-6px) scale(1.06);
@@ -713,11 +721,11 @@ body.touch-device #joystick-zone { display: block; }
   box-shadow: 0 20px 70px rgba(0,0,0,.55), 0 0 0 4px var(--dg-gold);
   animation: pop-in .4s cubic-bezier(.2,1.6,.4,1);
 }
-#chest-result-emoji { font-size: 62px; animation: bounce-soft 1.2s infinite; }
+#chest-result-emoji { font-size: 62px; line-height: 1.15; text-align: center; display: block; transform: none; }
 .result-card h2 { color: var(--dg-blue); margin: 8px 0 12px; }
 .result-card h1 { color: var(--dg-blue); margin: 8px 0 12px; font-size: clamp(22px, 4.5vw, 32px); }
 #chest-result-text, #victory-stats { font-size: 15.5px; line-height: 1.75; color: #444; margin-bottom: 16px; }
-.victory-stars { font-size: 50px; animation: bounce-soft 1.4s infinite; }
+.victory-stars { font-size: 50px; line-height: 1.15; text-align: center; display: block; transform: none; }
 .result-card .big-btn { width: 100%; margin-top: 8px; }
 
 #orientation-hint {

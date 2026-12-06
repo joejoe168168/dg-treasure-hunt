@@ -68,7 +68,7 @@ const SIGN_FRAME_MAT = new THREE.MeshStandardMaterial({ color: 0x1c2233, roughne
 const SIGN_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
 const SIGN_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 // Single merged two-sided sign face geometry (cuts 45+ draw calls across Hong Kong!)
-const SIGN_DUAL_GEO = (() => {
+export const SIGN_DUAL_GEO = (() => {
   const f = new THREE.PlaneGeometry(1, 1);
   f.translate(0, 0, 0.165);
   const b = new THREE.PlaneGeometry(1, 1);
@@ -124,9 +124,29 @@ export function addSign(scene, text, x, y, z, w, color, ry = 0, bg = '#10142e', 
   return group;
 }
 
-/**
- * Authentic Hong Kong Highways Dept street nameplate (white ground, royal-blue border, bilingual).
- */
+export function addOneWaySign(scene, text, x, y, z, w, color, ry = 0, bg = '#10142e', subText = '') {
+  const aspect = subText ? 128 / 512 : 96 / 512;
+  const h = w * aspect;
+  const depth = 0.26;
+  const group = new THREE.Group();
+  const casing = new THREE.Mesh(SIGN_BOX_GEO, SIGN_FRAME_MAT);
+  casing.scale.set(w + 0.18, h + 0.18, depth);
+  group.add(casing);
+  const faceMat = new THREE.MeshBasicMaterial({
+    map: signTexture(text, color, bg, 44, subText),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const front = new THREE.Mesh(SIGN_PLANE_GEO, faceMat);
+  front.scale.set(w, h, 1);
+  front.position.z = depth * 0.5 + 0.025;
+  group.add(front);
+  group.position.set(x, y, z);
+  group.rotation.y = ry;
+  scene.add(group);
+  return group;
+}
 export function addHkStreetSign(scene, zh, en, x, z, ry = 0) {
   const postM = SIGN_FRAME_MAT;
   const g = new THREE.Group();
@@ -242,7 +262,7 @@ function portholeMaterial() {
 }
 
 // Cached GLB loader so shared landmarks, vehicles & modular HK buildings parse once and clone cleanly
-const GLB_VERSION = 'v=2.3.1';
+const GLB_VERSION = 'v=2.4.0';
 const glbCache = new Map();
 export function loadGlbTemplate(url) {
   const versionedUrl = url.includes('?') ? `${url}&${GLB_VERSION}` : `${url}?${GLB_VERSION}`;
@@ -308,7 +328,9 @@ export function addLandmarks(scene, world, { buildingTexture }) {
 
   // ============================================================================
   // 1. JORDAN HEARTLAND — DGJS CAMPUS (拔萃女小學, 1 Jordan Road) — BLENDER GLB!
-  //    Real HK geography: bounded by Jordan Rd (south), Cox's Rd (west) & Gascoigne Rd (north)
+  //    Arranged on the +Z side of Jordan Rd (34, 0, -56) facing -Z so players
+  //    approaching on Jordan Rd see the ENTIRE DGJS Campus, Treasure Chest &
+  //    Glowing Musical Handbell Gazebo full-frontal in center screen!
   // ============================================================================
   {
     const campus = new THREE.Group();
@@ -317,7 +339,6 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     loadHeroGlb('assets/landmarks/dgjs/dgjs-medium.glb', campus, fb);
 
     // Campus courtyard flagpoles & ornamental banyan trees
-    const royal = M(0x1f3278, { metalness: 0.25, roughness: 0.4 });
     const goldM = M(0xffd35c, { metalness: 0.78, roughness: 0.24 });
     for (const fx of [-6.4, 6.8]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 8.8, 6), M(0xd8dce4, { metalness: 0.6 }));
@@ -333,70 +354,72 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       crown.position.set(tx, 3.3, 8.2); crown.castShadow = true; campus.add(crown);
     }
 
-    // Musical Handbell Pavilion at 1 Jordan Road Gate (triggers DGJS Handbell Mini-Game!)
+    campus.position.set(34, 0, -56);
+    campus.rotation.y = Math.PI; // Front portico & rotunda face -Z straight toward Jordan Rd (z = -80)!
+    scene.add(campus);
+    addCollider(34, -56, 30.5, 15.5);
+    mark(34, -56, '#2b3f8c', 8);
+    addSign(scene, '拔萃女小學 · DGJS', 34, 8.4, -64.8, 13.8, '#ffd35c', Math.PI, '#1e2d6b', '1 JORDAN ROAD · 佐敦道一號');
+    const campusGlow = pointLight(0xffe6b0, 9, 30, 1.7);
+    campusGlow.position.set(34, 6, -66); scene.add(campusGlow);
+
+    // Unmistakable Blender 4.2 DGJS Handbell Music Gazebo + Glowing Floor Ring & Beacon in Front Plaza!
     const chimeStand = new THREE.Group();
-    const archBar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.18), royal);
-    archBar.position.y = 2.25; chimeStand.add(archBar);
-    for (const sx of [-1.2, 1.2]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 8), royal);
-      leg.position.set(sx, 1.15, 0); chimeStand.add(leg);
-    }
-    for (let b = 0; b < 5; b++) {
-      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 10), goldM);
-      bell.position.set(-0.88 + b * 0.44, 1.92, 0);
-      chimeStand.add(bell);
-    }
-    chimeStand.position.set(39.5, 0, -84.5);
+    const fbBell = makeSimpleFallback(3.2, 3.8, 3.2, 0x1f3278);
+    chimeStand.add(fbBell);
+    loadHeroGlb('assets/landmarks/dgjs-handbell-pavilion/dgjs-handbell-pavilion.glb', chimeStand, fbBell);
+    chimeStand.rotation.y = Math.PI;
+    chimeStand.position.set(40.5, 0, -69.5);
     scene.add(chimeStand);
     world.dgjsBellStand = chimeStand;
 
-    campus.position.set(34, 0, -96);
-    scene.add(campus);
-    addCollider(34, -96, 31, 16);
-    mark(34, -96, '#2b3f8c', 8);
-    addSign(scene, '拔萃女小學 · DGJS', 34, 6.4, -87.2, 13.5, '#ffd35c', 0, '#1e2d6b', '1 JORDAN ROAD · 佐敦道一號');
-    const campusGlow = pointLight(0xffe6b0, 8, 28, 1.7);
-    campusGlow.position.set(34, 6, -86); scene.add(campusGlow);
+    const bellRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.15, 2.85, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffcf48, side: THREE.DoubleSide, transparent: true, opacity: 0.88,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }),
+    );
+    bellRing.rotation.x = -Math.PI / 2;
+    bellRing.position.set(40.5, 0.18, -69.5);
+    scene.add(bellRing);
+    const bellBeacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.9, 10, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd85c, transparent: true, opacity: 0.16,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      }),
+    );
+    bellBeacon.position.set(40.5, 5.0, -69.5);
+    scene.add(bellBeacon);
+    addSign(scene, '🎵 女拔手鈴小遊戲 Handbell Game', 41.2, 4.9, -71.8, 8.6, '#ffe066', Math.PI, '#261d5c', 'CLICK / PRESS E · 點擊手鈴亭或同學即玩！');
+    mark(40.5, -69.5, '#ffcf48', 4);
   }
 
-  // ---- Real Jordan Neighborhood Context: Kowloon Cricket Club (九龍木球會, Cox's Rd south of DGJS!) ----
+  // ---- Kowloon Cricket Club (九龍木球會, 34, -98) — BLENDER GLB Open Green Lawn Across Jordan Rd! ----
   {
     const kcc = new THREE.Group();
-    const turfRing = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.8, 0.22, 24), M(0xd6cfc2));
-    turfRing.scale.set(1.25, 1, 0.82); turfRing.position.y = 0.11; kcc.add(turfRing);
-    const oval = new THREE.Mesh(new THREE.CylinderGeometry(10.8, 10.8, 0.26, 24), M(0x358848, { roughness: 0.92 }));
-    oval.scale.set(1.25, 1, 0.82); oval.position.y = 0.15; oval.receiveShadow = true; kcc.add(oval);
-    const pitch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 6.5), M(0xd8c89e));
-    pitch.position.set(0, 0.30, 0); kcc.add(pitch);
-    // Colonial white Cricket Pavilion
-    const pav = new THREE.Mesh(new THREE.BoxGeometry(8.5, 4.2, 4.2), M(0xf5f0e4));
-    pav.position.set(0, 2.2, -7.2); pav.castShadow = true; kcc.add(pav);
-    const pavRoof = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.55, 4.8), M(0x7d3b30));
-    pavRoof.position.set(0, 4.55, -7.2); kcc.add(pavRoof);
-    kcc.position.set(34, 0, -58);
+    const fbKcc = makeSimpleFallback(20, 0.5, 18, 0x358848);
+    kcc.add(fbKcc);
+    loadHeroGlb('assets/landmarks/kcc/kcc.glb', kcc, fbKcc);
+    kcc.position.set(34, 0, -98);
     scene.add(kcc);
-    addCollider(34, -65.2, 9.2, 5.0);
-    mark(34, -58, '#358848', 7);
-    addSign(scene, '九龍木球會 Cricket Club', 34, 5.6, -65.2, 10.5, '#ffe89e', 0, '#1e4a2c', 'COX\'S ROAD · 覺士道');
+    addCollider(34, -106.2, 9.8, 5.0); // Clubhouse pavilion only — keeps camera sightline 100% open over green lawn!
+    addCollider(34, -97.0, 20.0, 16.0, true);
+    mark(34, -98, '#358848', 7);
+    addSign(scene, '九龍木球會 Cricket Club', 34, 5.4, -103.5, 10.5, '#ffe89e', 0, '#1e4a2c', 'COX\'S ROAD · 覺士道');
   }
 
-  // ---- Parkes Street Cha Chaan Teng Strip (澳洲牛奶公司 / 麥文記, -16.5, -68) ----
+  // ---- Parkes Street Cha Chaan Teng Strip (澳洲牛奶公司, -16.5, -68) — BLENDER GLB! ----
   {
     const g = new THREE.Group();
-    const wall = new THREE.MeshStandardMaterial({ map: buildingTexture('#cfc2ac', 0.65, 'tonglau'), roughness: 0.76 });
-    const blk = new THREE.Mesh(new THREE.BoxGeometry(11.2, 21, 11.2), box6(wall));
-    blk.position.y = 10.5; blk.castShadow = true; blk.receiveShadow = true; g.add(blk);
-    for (const [ax, az, w, d] of [[0, -6.0, 11.4, 2.0], [6.0, 0, 2.0, 11.4]]) {
-      const awning = new THREE.Mesh(new THREE.BoxGeometry(w, 0.38, d), M(0xd99b26));
-      awning.position.set(ax, 3.6, az); g.add(awning);
-    }
-    const shopGlow = M(0xfff1c4, { emissive: 0xffd278, emissiveIntensity: 0.7, roughness: 0.25 });
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.8, 0.24), shopGlow); s1.position.set(0, 1.7, -5.58); g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 9.6), shopGlow); s2.position.set(5.58, 1.7, 0); g.add(s2);
+    const fbAd = makeSimpleFallback(11, 20, 11, 0xd8cab0);
+    g.add(fbAd);
+    loadHeroGlb('assets/landmarks/australia-dairy/australia-dairy.glb', g, fbAd);
     g.position.set(-16.5, 0, -68);
     scene.add(g);
     addCollider(-16.5, -68, 11.2, 11.2);
-    addSign(scene, '澳洲牛奶冰室 Dairy Cafe', -16.5, 5.0, -74.0, 9.8, '#1e274e', Math.PI, '#ffe066', 'PARKES ST · 白加士街');
+    addSign(scene, '澳洲牛奶冰室 Dairy Cafe', -16.5, 5.2, -74.0, 9.8, '#1e274e', Math.PI, '#ffe066', 'PARKES ST · 白加士街');
   }
 
   // ============================================================================
@@ -577,29 +600,22 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '油麻地天后古廟 Tin Hau Temple', -44, 8.5, -91.2, 11.5, '#ffd35c', 0, '#6e1c1c', 'DECLARED MONUMENT · 榕樹頭');
   }
 
-  // ---- Kansu Street Jade Market & Broadway Cinematheque (玉器市場及百老匯電影中心) ----
+  // ---- Kansu Street Jade Market & Broadway Cinematheque — BLENDER GLBs! ----
   {
-    // Jade Market green bazaar pavilion (-78, -98)
     const jm = new THREE.Group();
-    const jadeRoof = M(0x1b7a58, { roughness: 0.45, metalness: 0.2 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(13, 3.8, 9), M(0xefe8d8));
-    base.position.y = 1.9; base.castShadow = true; jm.add(base);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(8.6, 2.2, 4), jadeRoof);
-    roof.rotation.y = Math.PI / 4; roof.scale.set(1.15, 1, 0.85); roof.position.y = 4.9; jm.add(roof);
+    const fbJm = makeSimpleFallback(13, 5, 9, 0x1b7a58);
+    jm.add(fbJm);
+    loadHeroGlb('assets/landmarks/jade-market/jade-market.glb', jm, fbJm);
     jm.position.set(-78, 0, -98);
     scene.add(jm);
     addCollider(-78, -98, 13.5, 9.5);
     mark(-78, -98, '#1b7a58', 5);
     addSign(scene, '🟢 甘肅街玉器市場 Jade Market', -70.5, 5.5, -98, 10.5, '#7dffb2', Math.PI / 2, '#103828');
 
-    // Broadway Cinematheque & Kubrick Bookshop Cafe (-80, -159)
     const bc = new THREE.Group();
-    const cobalt = M(0x1f4ca8, { roughness: 0.45 });
-    const artYellow = M(0xf2c438, { roughness: 0.45 });
-    const cinema = new THREE.Mesh(new THREE.BoxGeometry(13, 12, 11), box6(cobalt));
-    cinema.position.y = 6.0; cinema.castShadow = true; bc.add(cinema);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 13.2, 11.6), artYellow);
-    fin.position.set(4.2, 6.6, 0); bc.add(fin);
+    const fbBc = makeSimpleFallback(13, 14, 11, 0x1f4ca8);
+    bc.add(fbBc);
+    loadHeroGlb('assets/landmarks/cinematheque/cinematheque.glb', bc, fbBc);
     bc.position.set(-80, 0, -160);
     scene.add(bc);
     addCollider(-80, -160, 13.5, 11.5);
@@ -626,30 +642,13 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   // ============================================================================
   // 3. TSIM SHA TSUI & NATHAN ROAD GOLDEN MILE
   // ============================================================================
-  // ---- Park Lane Shopper's Boulevard (柏麗購物大道 — RIGHT BESIDE SPAWN on Nathan Rd!) ----
+  // ---- Park Lane Shopper's Boulevard (柏麗購物大道 — BLENDER GLB!) ----
   {
     const pl = new THREE.Group();
-    const whiteStone = M(0xf4f1ea, { roughness: 0.58 });
-    const trimBlue = M(0x233b6e, { roughness: 0.45 });
-    const shopWin = M(0xfff0c4, { emissive: 0xffcf75, emissiveIntensity: 0.65, roughness: 0.2 });
-    const trunkM = M(0x5c422a);
-    const leafM = M(0x2e7d43, { roughness: 0.85 });
-
-    // Iconic 2-storey white colonnade retail pavilions + rooftop banyan tree avenue along Nathan Rd!
-    for (let i = 0; i < 3; i++) {
-      const pz = -26 + i * 9.2;
-      const pav = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.2, 7.6), whiteStone);
-      pav.position.set(0, 2.6, pz); pav.castShadow = true; pav.receiveShadow = true; pl.add(pav);
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.38, 8.0), trimBlue);
-      cornice.position.set(0, 5.35, pz); pl.add(cornice);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 6.2), shopWin);
-      win.position.set(1.72, 1.65, pz); pl.add(win);
-      // Giant mature Nathan Road Banyan tree rising behind/above each pavilion!
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 3.2, 7), trunkM);
-      tr.position.set(-1.2, 6.6, pz); pl.add(tr);
-      const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.8, 1), leafM);
-      cr.scale.set(1.15, 0.78, 1.25); cr.position.set(-0.6, 8.6, pz); cr.castShadow = true; pl.add(cr);
-    }
+    const fbPl = makeSimpleFallback(3.6, 6, 25, 0xf4f1ea);
+    fbPl.position.z = -16.8;
+    pl.add(fbPl);
+    loadHeroGlb('assets/landmarks/park-lane/park-lane.glb', pl, fbPl);
     pl.position.set(-11.8, 0, 0);
     scene.add(pl);
     addCollider(-11.8, -16.8, 3.8, 26.5);
@@ -729,7 +728,8 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     promPier.position.set(-34, 0, 126.5);
     scene.add(promPier);
     addSign(scene, '⛴️ 海濱渡輪站 Ferry to Central', -34, 4.8, 123.5, 11.5, '#7dffb2', Math.PI, '#124a36', 'CLICK / PRESS E · 即刻過海去中環');
-    addSign(scene, '⬅ ⛴️ 搭天星小輪過中環 STAR FERRY', -4, 4.5, 106.5, 12.5, '#7dffb2', Math.PI, '#124a36', '行去綠色發光碼頭圈即可過海！');
+    // Single-sided directional arrow facing Nathan Rd (looking +Z, -X Star Ferry piers are to the RIGHT ➡!)
+    addOneWaySign(scene, '⛴️ 搭天星小輪過中環 STAR FERRY ➡', -6, 6.4, 106.5, 12.4, '#7dffb2', Math.PI, '#124a36', '向右行去綠色發光碼頭圈即可過海！');
     mark(-34, 125, '#1f8c5e', 4.5);
 
     // Glowing Emerald Star Ferry Boarding Rings + Vertical Light Beacons at all 3 Ferry Landings!
@@ -865,24 +865,18 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(42, 114, '#d8c9b0', 7);
     addSign(scene, 'K11 MUSEA', 42, 14.5, 102.6, 11.5, '#ffe7c2', Math.PI, '#2a2016', 'VICTORIA DOCKSIDE');
 
-    // Rosewood / Victoria Dockside Supertall (284m Kohn Pedersen Fox stepped tower)
+    // Rosewood / Victoria Dockside Supertall (284m KPF stepped tower — BLENDER GLB!)
     const vd = new THREE.Group();
-    const vdGlass = ledGlassMaterial('#16344c');
-    const limestone = limestoneMaterial();
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 44, 11.5), box6(vdGlass)); t1.position.y = 22; t1.castShadow = true; vd.add(t1);
-    const t2 = new THREE.Mesh(new THREE.BoxGeometry(9.8, 28, 9.8), box6(vdGlass)); t2.position.y = 58; t2.castShadow = true; vd.add(t2);
-    const t3 = new THREE.Mesh(new THREE.BoxGeometry(8.2, 14, 8.2), box6(vdGlass)); t3.position.y = 79; vd.add(t3);
-    for (const ty of [44.2, 72.2, 86.2]) {
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.75, 10.6), limestone);
-      collar.position.y = ty; vd.add(collar);
-    }
+    const fbVd = makeSimpleFallback(11.5, 86, 11.5, 0x173650);
+    vd.add(fbVd);
+    loadHeroGlb('assets/landmarks/rosewood-vd/rosewood-vd.glb', vd, fbVd);
     vd.position.set(58, 0, 108);
     scene.add(vd);
     addCollider(58, 108, 11.5, 11.5);
     mark(58, 108, '#1a3d58', 4);
   }
 
-  // ---- Harbour City (BLENDER GLB) + Ocean Terminal + China HK City + West Kowloon ICC Horizon! ----
+  // ---- Harbour City + China HK City + ICC + Ocean Terminal & Cruise Liner — ALL BLENDER GLBs! ----
   {
     const mallGroup = new THREE.Group();
     const fbHc = makeSimpleFallback(18, 22, 76, 0x3d5273);
@@ -894,42 +888,33 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(-80, 40, '#44506e', 8);
     addSign(scene, '海港城 Harbour City', -68.5, 10.8, 40, 15, '#7db8ff', Math.PI / 2, '#141c34', 'CANTON ROAD · 廣東道名店街');
 
-    // China Hong Kong City (中港城 — iconic golden reflective glass towers!)
-    const chkc = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 24, 24),
-      M(0xd4a43c, { metalness: 0.85, roughness: 0.14, emissive: 0x3d2a08, emissiveIntensity: 0.35 }));
-    chkc.position.set(-82, 12, -18); chkc.castShadow = true; scene.add(chkc);
+    // China Hong Kong City (中港城金色雙子塔 — BLENDER GLB!)
+    const chkc = new THREE.Group();
+    const fbChkc = makeSimpleFallback(16, 24, 24, 0xd4a43c);
+    chkc.add(fbChkc);
+    loadHeroGlb('assets/landmarks/china-hk-city/china-hk-city.glb', chkc, fbChkc);
+    chkc.position.set(-82, 0, -18);
+    scene.add(chkc);
     addCollider(-82, -18, 16, 24);
     mark(-82, -18, '#d4a43c', 5);
 
-    // West Kowloon Cultural District & ICC (環球貿易廣場, 484m — Hong Kong's tallest tower!)
+    // West Kowloon ICC (環球貿易廣場, 484m — BLENDER GLB!)
     const icc = new THREE.Group();
-    const iccGlass = ledGlassMaterial('#244a72');
-    const iccBase = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 11.2, 108, 4), iccGlass);
-    iccBase.rotation.y = Math.PI / 4; iccBase.position.y = 54; icc.add(iccBase);
-    const iccCrown = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.5, 11.6),
-      M(0x9fd8ff, { emissive: 0x6ec4ff, emissiveIntensity: 0.9 }));
-    iccCrown.position.y = 109.5; icc.add(iccCrown);
+    const fbIcc = makeSimpleFallback(18, 108, 18, 0x244a72);
+    icc.add(fbIcc);
+    loadHeroGlb('assets/landmarks/icc/icc.glb', icc, fbIcc);
     icc.position.set(-124, 0, -48);
     scene.add(icc);
 
-    // Ocean Terminal + Cruise Liner
-    const pier = new THREE.Group();
-    const white = M(0xf2f4f6, { roughness: .5, metalness: .2 });
-    for (const [w, h, d, y, x] of [[22, 3.2, 28, 1.6, 0], [18, 3, 22, 4.6, -1.2], [14, 2.6, 16, 7.4, -2.4]]) {
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), white);
-      deck.position.set(x, y, 0); pier.add(deck);
-    }
-    pier.position.set(-102, 0, 42); scene.add(pier);
+    // Ocean Terminal + Sculpted Luxury Cruise Liner (BLENDER GLB!)
+    const otShip = new THREE.Group();
+    const fbOt = makeSimpleFallback(28, 9, 44, 0xf2f4f6);
+    otShip.add(fbOt);
+    loadHeroGlb('assets/landmarks/ocean-terminal-ship/ocean-terminal-ship.glb', otShip, fbOt);
+    otShip.position.set(-112, 0, 48);
+    scene.add(otShip);
     addCollider(-102, 42, 22, 28);
-
-    const ship = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(11, 5.2, 46), M(0xf5f5f0)); hull.position.y = 2.6; ship.add(hull);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.1, .45, 46.1), M(0x1d4d8c)); stripe.position.y = 1.6; ship.add(stripe);
-    const decks = new THREE.Mesh(new THREE.BoxGeometry(8.4, 4.2, 34), M(0xe8e8e0)); decks.position.y = 7.2; ship.add(decks);
-    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 4.2, 10), M(0xd23a3a)); funnel.position.set(0, 11.4, -6); ship.add(funnel);
-    ship.position.set(-118, 0, 55); scene.add(ship);
-    addCollider(-118, 55, 12, 46);
+    addCollider(-118, 55, 12, 44);
   }
 
   // ---- Avenue of Stars (promenade, z≈126 — raised above promenade at y=0.11 with polygonOffset!) ----
@@ -1042,6 +1027,17 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addCollider(-46, 268, 22, 20);
     mark(-46, 268, '#7db8ff', 7);
     addSign(scene, '國際金融中心 Two IFC', -46, 9.5, 256.2, 13, '#8be9ff', Math.PI, '#10203a', '415M SUPERTALL · CENTRAL');
+
+    // Exchange Square Twin Curved Rose-Granite Towers (-72, 268) — BLENDER GLB!
+    const exSq = new THREE.Group();
+    const fbEx = makeSimpleFallback(22, 62, 14, 0xc8a89e);
+    exSq.add(fbEx);
+    loadHeroGlb('assets/landmarks/exchange-sq/exchange-sq.glb', exSq, fbEx);
+    exSq.position.set(-72, 0, 268);
+    scene.add(exSq);
+    addCollider(-72, 268, 22, 14.5);
+    mark(-72, 268, '#c8a89e', 6);
+    addSign(scene, '交易廣場 Exchange Square', -72, 8.2, 259.5, 11.5, '#ffe0b2', Math.PI, '#382228');
   }
 
   // ---- Jardine House (怡和大廈 — 3D Circular Porthole Windows, -20, 266) — BLENDER GLB! ----
@@ -1148,8 +1144,10 @@ export const LANDMARK_ZONES = [
   { minX: -54, maxX: -9, minZ: -32, maxZ: 3 },
   // St Andrew's Church
   { minX: 6, maxX: 26, minZ: -32, maxZ: -8 },
-  // Kowloon Cricket Club (Cox's Road south of DGJS)
-  { minX: 18, maxX: 50, minZ: -71, maxZ: -46 },
+  // DGJS Campus & Forecourt Plaza (1 Jordan Road — +Z side facing Jordan Rd!)
+  { minX: 16, maxX: 52, minZ: -74, maxZ: -46 },
+  // Kowloon Cricket Club (Cox's Road across Jordan Rd from DGJS)
+  { minX: 18, maxX: 50, minZ: -110, maxZ: -86 },
   // iSQUARE
   { minX: -31, maxX: -9, minZ: 28, maxZ: 48 },
   // Chungking Mansions
@@ -1162,8 +1160,8 @@ export const LANDMARK_ZONES = [
   { minX: -94, maxX: -68, minZ: -32, maxZ: 82 },
   // Temple St Night Market + Banyan Square
   { minX: -35, maxX: -21, minZ: -136, maxZ: -42 },
-  // DGJS Campus (1 Jordan Road)
-  { minX: 16, maxX: 52, minZ: -108, maxZ: -80 },
+  // Exchange Square Central
+  { minX: -85, maxX: -59, minZ: 258, maxZ: 278 },
   // Jordan Dairy Cafe block
   { minX: -24, maxX: -10, minZ: -75, maxZ: -61 },
   // Yau Ma Tei Police Station, Fruit Market, Jade Market & Broadway Cinematheque

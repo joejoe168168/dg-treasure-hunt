@@ -88,9 +88,21 @@ try {
   assert.ok(peersOnA.some(n => n.includes('Chloe')), 'Tab A should also see AI Classmate Bots');
 
   // Screenshot multiplayer HUD + DGJS campus
-  await pageA.evaluate(() => { window.__dg.girl.position.set(34, 0, -82); });
+  await pageA.evaluate(() => { window.__dg.girl.position.set(34, 0, -74.5); });
   await delay(400);
   await pageA.screenshot({ path: artifactPath('verify-multiplayer-dgjs.png') });
+
+  // Verify DGJS Handbell Choir classmate (npcs[6]) directly triggers the DGJS Handbells mini-game!
+  await pageA.evaluate(() => {
+    const bellNpc = window.__dg.npcs.find(n => n.opensGame === 'bells');
+    window.__dg.girl.position.set(bellNpc.model.position.x, 0, bellNpc.model.position.z - 1.5);
+  });
+  await delay(180);
+  await pageA.keyboard.press('KeyE');
+  await pageA.waitForSelector('#minigame-screen:not(.hidden)');
+  await delay(250);
+  await pageA.click('#minigame-close-btn');
+  await pageA.waitForSelector('#minigame-screen.hidden');
 
   // 3. Test Interactive Full HK 4-District Map (KeyM)
   await pageA.keyboard.press('KeyM');

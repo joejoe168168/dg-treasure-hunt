@@ -11,13 +11,14 @@ const VIEWS = [
   { name: 'shot-e-mosque-church', cam: [0, 10, -2], look: [-19, 5, 22] },
   { name: 'shot-f-templest', cam: [-28, 8, -25], look: [-28, 3, -60] },
   { name: 'shot-g-isquare-chungking', cam: [0, 10, 40], look: [3, 12, 70] },
-  { name: 'shot-h-dgjs-campus', cam: [34, 10, -68], look: [34, 6, -96] },
+  { name: 'shot-h-dgjs-campus', cam: [34, 10, -88], look: [34, 6, -56] },
   { name: 'shot-i-central-skyline', cam: [18, 20, 206], look: [-4, 28, 272] },
   { name: 'shot-j-yau-ma-tei', cam: [-36, 13, -108], look: [-60, 5, -134] },
   { name: 'shot-k-sunset-harbour', cam: [-30, 16, 108], look: [0, 18, 260], mode: 'sunset' },
   { name: 'shot-m-nathan-jordan', cam: [0, 11, 4], look: [0, 6, -85] },
   { name: 'shot-n-mong-kok', cam: [0, 15, -166], look: [-6, 12, -216] },
   { name: 'shot-o-west-kowloon', cam: [-60, 14, -36], look: [-90, 8, -60] },
+  { name: 'shot-u-tst-ferry-arrow', cam: [-2, 4.8, 92], look: [-6, 4.5, 108] },
 ];
 
 const b = await puppeteer.launch({
@@ -64,22 +65,22 @@ await pg.evaluate(async () => {
   window.__lineupGirls = ids.map((id, i) => {
     const g = createGirl(id);
     g.scale.setScalar(1.45 * (g.userData.baseScale || 1));
-    g.position.set(31.2 + i * 1.45, 0, -83.5);
-    g.rotation.y = 0.25; // slight 3/4 turn so hairstyles & uniform badges both shine!
+    g.position.set(31.2 + i * 1.45, 0, -71.5);
+    g.rotation.y = Math.PI - 0.25; // slight 3/4 turn facing camera with DGJS Campus in background!
     dg.scene.add(g);
     return g;
   });
-  dg.camera.position.set(34, 1.82, -78.6);
-  dg.camera.lookAt(34, 1.30, -83.5);
+  dg.camera.position.set(34, 1.82, -76.4);
+  dg.camera.lookAt(34, 1.30, -71.5);
 });
 await new Promise(r => setTimeout(r, 600));
 await pg.screenshot({ path: artifactPath('shot-l-5-girls-3d.png') });
 
 // Rear-3/4 view of all 5 girls to verify gameplay back hairstyles!
 await pg.evaluate(() => {
-  window.__lineupGirls.forEach(g => { g.rotation.y = Math.PI - 0.35; });
-  window.__dg.camera.position.set(34, 1.95, -78.8);
-  window.__dg.camera.lookAt(34, 1.32, -83.5);
+  window.__lineupGirls.forEach(g => { g.rotation.y = 0.35; });
+  window.__dg.camera.position.set(34, 1.95, -76.2);
+  window.__dg.camera.lookAt(34, 1.32, -71.5);
 });
 await new Promise(r => setTimeout(r, 500));
 await pg.screenshot({ path: artifactPath('shot-p-5-girls-back.png') });
@@ -101,13 +102,13 @@ await pg.evaluate(async () => {
   ];
   for (const [url, ox] of specs) {
     const grp = new GroupCtor();
-    grp.position.set(34 + ox, 0, -80);
-    grp.rotation.y = -0.52;
+    grp.position.set(34 + ox, 0, -77);
+    grp.rotation.y = Math.PI - 0.52;
     dg.scene.add(grp);
     loadHeroGlb(url, grp, null);
   }
-  dg.camera.position.set(34, 5.2, -68.5);
-  dg.camera.lookAt(34, 1.6, -80);
+  dg.camera.position.set(34, 5.2, -88.5);
+  dg.camera.lookAt(34, 1.6, -77);
 });
 await new Promise(r => setTimeout(r, 900));
 await pg.screenshot({ path: artifactPath('shot-q-hk-vehicles.png') });
@@ -121,6 +122,18 @@ await pg.evaluate(() => {
 });
 await new Promise(r => setTimeout(r, 400));
 await pg.screenshot({ path: artifactPath('shot-r-mtr-chooser.png') });
+
+// New 5-Lane DGJS Handbell Rhythm Hero & 4-Game HK Arcade screenshots!
+await pg.evaluate(() => {
+  document.getElementById('mtr-screen')?.classList.add('hidden');
+  window.__dg.miniGames.open('menu');
+});
+await new Promise(r => setTimeout(r, 350));
+await pg.screenshot({ path: artifactPath('shot-t-arcade-menu.png') });
+
+await pg.click('[data-game-id="bells"]');
+await new Promise(r => setTimeout(r, 1100));
+await pg.screenshot({ path: artifactPath('shot-s-rhythm-arcade.png') });
 
 await b.close();
 console.log('done');

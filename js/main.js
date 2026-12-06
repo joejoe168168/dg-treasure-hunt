@@ -352,36 +352,44 @@ const starM = new THREE.MeshStandardMaterial({
   emissive: 0x8a6a00, emissiveIntensity: 0.6,
 });
 const stars = STAR_SPOTS.map(([x, z]) => {
-  const star = new THREE.Mesh(starGeo, starM);
+  const star = new THREE.Object3D();
   star.position.set(x, 1.4, z);
-  star.userData.baseX = x;
-  star.userData.baseZ = z;
-  star.userData.taken = false;
-  scene.add(star);
+  star.userData = { baseX: x, baseZ: z, taken: false, _hiddenSynced: false };
   return star;
 });
+const starInstMesh = new THREE.InstancedMesh(starGeo, starM, stars.length);
+stars.forEach((s, idx) => {
+  _coinDummy.position.copy(s.position);
+  _coinDummy.rotation.set(0, 0, 0);
+  _coinDummy.updateMatrix();
+  starInstMesh.setMatrixAt(idx, _coinDummy.matrix);
+});
+scene.add(starInstMesh);
 
 const GIFT_BOX_G = new THREE.BoxGeometry(0.8, 0.8, 0.8);
 const GIFT_RIB_G = new THREE.BoxGeometry(0.86, 0.86, 0.22);
-const GIFT_MATS = [[0xff8fb6, 0xffffff], [0x7db8ff, 0xffd35c], [0x9be89b, 0xff8fb6]].map(
-  ([bc, rc]) => [new THREE.MeshToonMaterial({ color: bc }), new THREE.MeshToonMaterial({ color: rc })],
-);
-function makeGift(i) {
-  const g = new THREE.Group();
-  const [boxM, ribM] = GIFT_MATS[i % 3];
-  g.add(new THREE.Mesh(GIFT_BOX_G, boxM));
-  g.add(new THREE.Mesh(GIFT_RIB_G, ribM));
-  return g;
-}
-const gifts = GIFT_SPOTS.map(([x, z], i) => {
-  const gift = makeGift(i);
+const GIFT_PALETTE = [[0xff8fb6, 0xffffff], [0x7db8ff, 0xffd35c], [0x9be89b, 0xff8fb6]];
+const gifts = GIFT_SPOTS.map(([x, z]) => {
+  const gift = new THREE.Object3D();
   gift.position.set(x, 1.3, z);
-  gift.userData.baseX = x;
-  gift.userData.baseZ = z;
-  gift.userData.taken = false;
-  scene.add(gift);
+  gift.userData = { baseX: x, baseZ: z, taken: false, _hiddenSynced: false };
   return gift;
 });
+const giftBoxInst = new THREE.InstancedMesh(GIFT_BOX_G, new THREE.MeshToonMaterial({ color: 0xffffff }), gifts.length);
+const giftRibInst = new THREE.InstancedMesh(GIFT_RIB_G, new THREE.MeshToonMaterial({ color: 0xffffff }), gifts.length);
+gifts.forEach((g, idx) => {
+  const [bc, rc] = GIFT_PALETTE[idx % GIFT_PALETTE.length];
+  _coinDummy.position.copy(g.position);
+  _coinDummy.rotation.set(0, 0, 0);
+  _coinDummy.updateMatrix();
+  giftBoxInst.setMatrixAt(idx, _coinDummy.matrix);
+  giftRibInst.setMatrixAt(idx, _coinDummy.matrix);
+  giftBoxInst.setColorAt(idx, new THREE.Color(bc));
+  giftRibInst.setColorAt(idx, new THREE.Color(rc));
+});
+if (giftBoxInst.instanceColor) giftBoxInst.instanceColor.needsUpdate = true;
+if (giftRibInst.instanceColor) giftRibInst.instanceColor.needsUpdate = true;
+scene.add(giftBoxInst, giftRibInst);
 
 const foodStalls = FOOD_STALLS.map((f, i) => {
   const g = new THREE.Group();
@@ -693,7 +701,7 @@ const PHOTO_SPOTS = [
   { x: -62, z: 122, name: '鐘樓 Clock Tower' },
   { x: 56,  z: 124, name: '星光大道 Avenue of Stars' },
   { x: -8,  z: 118, name: '太空館 Space Museum' },
-  { x: 34,  z: -81, name: '拔萃女小學 DGJS Campus' },
+  { x: 34,  z: -72.2, name: '拔萃女小學 DGJS Campus' },
   { x: -8,  z: 239, name: '香港摩天輪 Observation Wheel' },
   { x: 46,  z: 252, name: '中銀大廈 Bank of China Tower' },
   { x: -9,  z: -194, name: '旺角朗豪坊 Langham Place' },
@@ -932,15 +940,15 @@ const npcs = NPC_SPOTS.map((spot, i) => {
   scene.add(npc);
   const bubble = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 10, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
+    new THREE.MeshBasicMaterial({ color: spot.opensGame ? 0xffe47a : 0xfff3d6 }));
   bubble.position.y = 2.15;
   npc.add(bubble);
   const dots = new THREE.Mesh(
     new THREE.SphereGeometry(0.07, 6, 6),
     new THREE.MeshBasicMaterial({ color: 0x2b3f8c }));
-  dots.position.y = 2.15; dots.position.z = 0.17;
+  dots.position.set(0, 2.15, 0.24);
   npc.add(dots);
-  return { model: npc, bubble, fact: spot.fact, talked: false, baseRot: npc.rotation.y, idx: i };
+  return { model: npc, bubble, fact: spot.fact, opensGame: spot.opensGame || null, talked: false, baseRot: npc.rotation.y, idx: i };
 });
 
 // ---------------- Pooled Sparkle Bursts ----------------
@@ -1016,6 +1024,8 @@ const miniGames = new MiniGameManager({
     }
     if (kind === 'bells') {
       earnStamp('bell', '🎵 女拔校鈴印章GET！');
+    } else if (kind === 'ferry') {
+      earnStamp('ferry', '⛴️ 維港渡輪印章GET！');
     }
     if (message) toast(message, 4000);
     updateHUD();
@@ -1283,7 +1293,7 @@ $('full-map-canvas')?.addEventListener('click', (e) => {
 const SHUTTLE_SPOTS = {
   mk:      { x: -8,  z: -196, label: '🛍️ 旺角朗豪坊及女人街 Mong Kok' },
   ymt:     { x: -52, z: -126, label: '🏮 舊油麻地警署及果欄 Yau Ma Tei' },
-  dgjs:    { x: 34,  z: -82,  label: '🏫 佐敦道一號拔萃女小學 DGJS' },
+  dgjs:    { x: 34,  z: -73.0, label: '🏫 佐敦道一號拔萃女小學 DGJS' },
   tst:     { x: -66, z: 106,  label: '🕰️ 尖沙咀海濱鐘樓 TST Waterfront' },
   central: { x: -24, z: 235,  label: '🎡 中環海濱及摩天輪 Central Harbourfront' },
 };
@@ -1294,6 +1304,10 @@ document.querySelectorAll('[data-shuttle]').forEach(btn => {
     sfx.whoosh();
     setKeepsakeOpen('map', false);
     girl.position.set(dest.x, 0, dest.z);
+    if (btn.dataset.shuttle === 'dgjs') {
+      girl.rotation.y = 0;
+      if (!settings.fixedCamera) cameraOrbit.yaw = 0;
+    }
     camera.position.copy(girl.position).add(CAM_OFFSET);
     toast(`🧭 已直達：${dest.label}！`, 3000);
   });
@@ -1408,7 +1422,12 @@ FERRY_PIERS.forEach((pier, i) => {
   });
 });
 if (world.dgjsBellStand) {
-  interactions.register(world.dgjsBellStand, 'bell', world.dgjsBellStand, {
+  const bellHitArea = new THREE.Mesh(
+    new THREE.BoxGeometry(5.8, 5.4, 5.4),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  bellHitArea.position.set(world.dgjsBellStand.position.x, 2.5, world.dgjsBellStand.position.z);
+  scene.add(bellHitArea);
+  interactions.register(bellHitArea, 'bell', world.dgjsBellStand, {
     distance: GAME_CONFIG.interactionDistance.bell,
     activate: () => {
       miniGames.open('bells');
@@ -1419,9 +1438,12 @@ if (world.dgjsBellStand) {
 
 const hoverRing = new THREE.Mesh(
   new THREE.RingGeometry(.72, .9, 28),
-  new THREE.MeshBasicMaterial({ color: 0xffee96, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
+  new THREE.MeshBasicMaterial({
+    color: 0xffee96, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
 hoverRing.rotation.x = -Math.PI / 2;
-hoverRing.position.y = .09;
+hoverRing.position.y = .19;
 hoverRing.visible = false;
 scene.add(hoverRing);
 
@@ -1517,7 +1539,7 @@ canvas.addEventListener('pointermove', e => {
   const target = pointerTarget(e.clientX, e.clientY);
   canvas.classList.toggle('can-interact', !!target);
   hoverRing.visible = !!target;
-  if (target) hoverRing.position.set(target.root.position.x, .09, target.root.position.z);
+  if (target) hoverRing.position.set(target.root.position.x, .19, target.root.position.z);
 });
 canvas.addEventListener('pointerleave', () => { canvas.classList.remove('can-interact'); hoverRing.visible = false; });
 interactPrompt.addEventListener('click', () => { if (state.phase === 'play') doInteract(); });
@@ -1674,6 +1696,10 @@ function talkToNpc(npc) {
     updateHUD();
   }
   toast(msg, 5200);
+  if (npc.opensGame) {
+    miniGames.open(npc.opensGame);
+    refreshModalState();
+  }
 }
 
 // ---------------- Quiz System ----------------
@@ -1931,16 +1957,30 @@ function resetRunToStart() {
     }
   });
   if (coinInstMesh) coinInstMesh.instanceMatrix.needsUpdate = true;
-  stars.forEach(s => {
+  stars.forEach((s, idx) => {
     s.userData.taken = false;
+    s.userData._hiddenSynced = false;
     s.visible = true;
     s.position.set(s.userData.baseX, 1.4, s.userData.baseZ);
+    _coinDummy.position.copy(s.position);
+    _coinDummy.rotation.set(0, 0, 0);
+    _coinDummy.updateMatrix();
+    starInstMesh.setMatrixAt(idx, _coinDummy.matrix);
   });
-  gifts.forEach(g => {
+  starInstMesh.instanceMatrix.needsUpdate = true;
+  gifts.forEach((g, idx) => {
     g.userData.taken = false;
+    g.userData._hiddenSynced = false;
     g.visible = true;
     g.position.set(g.userData.baseX, 1.3, g.userData.baseZ);
+    _coinDummy.position.copy(g.position);
+    _coinDummy.rotation.set(0, 0, 0);
+    _coinDummy.updateMatrix();
+    giftBoxInst.setMatrixAt(idx, _coinDummy.matrix);
+    giftRibInst.setMatrixAt(idx, _coinDummy.matrix);
   });
+  giftBoxInst.instanceMatrix.needsUpdate = true;
+  giftRibInst.instanceMatrix.needsUpdate = true;
   foodStalls.forEach(f => {
     f.eaten = false;
     f.foodMesh.visible = true;
@@ -2350,15 +2390,55 @@ function loop() {
     }
     if (dirty) coinInstMesh.instanceMatrix.needsUpdate = true;
   }
-  for (const star of simulationActive ? stars : []) {
-    if (star.userData.taken) continue;
-    star.rotation.y += dt * 2;
-    star.position.y = 1.4 + Math.sin(t * 2.4 + star.position.x) * 0.18;
-  }
-  for (const gift of simulationActive ? gifts : []) {
-    if (gift.userData.taken) continue;
-    gift.rotation.y += dt * 1.4;
-    gift.position.y = 1.3 + Math.sin(t * 2 + gift.position.z) * 0.2;
+  if (simulationActive) {
+    let starDirty = false;
+    for (let i = 0; i < stars.length; i++) {
+      const star = stars[i];
+      if (star.userData.taken || !star.visible) {
+        if (!star.userData._hiddenSynced) {
+          starInstMesh.setMatrixAt(i, _coinZeroMat);
+          star.userData._hiddenSynced = true;
+          starDirty = true;
+        }
+        continue;
+      }
+      star.userData._hiddenSynced = false;
+      star.rotation.y += dt * 2;
+      star.position.y = 1.4 + Math.sin(t * 2.4 + star.position.x) * 0.18;
+      _coinDummy.position.copy(star.position);
+      _coinDummy.rotation.copy(star.rotation);
+      _coinDummy.updateMatrix();
+      starInstMesh.setMatrixAt(i, _coinDummy.matrix);
+      starDirty = true;
+    }
+    if (starDirty) starInstMesh.instanceMatrix.needsUpdate = true;
+
+    let giftDirty = false;
+    for (let i = 0; i < gifts.length; i++) {
+      const gift = gifts[i];
+      if (gift.userData.taken || !gift.visible) {
+        if (!gift.userData._hiddenSynced) {
+          giftBoxInst.setMatrixAt(i, _coinZeroMat);
+          giftRibInst.setMatrixAt(i, _coinZeroMat);
+          gift.userData._hiddenSynced = true;
+          giftDirty = true;
+        }
+        continue;
+      }
+      gift.userData._hiddenSynced = false;
+      gift.rotation.y += dt * 1.4;
+      gift.position.y = 1.3 + Math.sin(t * 2 + gift.position.z) * 0.2;
+      _coinDummy.position.copy(gift.position);
+      _coinDummy.rotation.copy(gift.rotation);
+      _coinDummy.updateMatrix();
+      giftBoxInst.setMatrixAt(i, _coinDummy.matrix);
+      giftRibInst.setMatrixAt(i, _coinDummy.matrix);
+      giftDirty = true;
+    }
+    if (giftDirty) {
+      giftBoxInst.instanceMatrix.needsUpdate = true;
+      giftRibInst.instanceMatrix.needsUpdate = true;
+    }
   }
   for (const npc of simulationActive ? npcs : []) {
     animateGirl(npc.model, dt, 0);
@@ -2418,11 +2498,11 @@ function loop() {
       continuousMoveSec = 0;
       lastInputX = 0;
       lastInputZ = 0;
-      // Smart DGJS Campus framing: when standing outside 1 Jordan Road (x: 18..50, z: -90..-73),
-      // gently angle camera toward DGJS so the school campus is always easy to admire!
+      // Smart DGJS Campus framing: when standing outside 1 Jordan Road (x: 18..50, z: -88..-67),
+      // gently angle camera toward DGJS (+Z at z = -56) so the campus, chest & handbell gazebo shine!
       if (!settings.fixedCamera && !cameraOrbit.dragging && now > cameraOrbit.manualUntil &&
-          girl.position.x > 18 && girl.position.x < 50 && girl.position.z > -90 && girl.position.z < -73) {
-        const toDgjsYaw = Math.atan2(34 - girl.position.x, -96 - girl.position.z);
+          girl.position.x > 18 && girl.position.x < 50 && girl.position.z > -88 && girl.position.z < -67) {
+        const toDgjsYaw = Math.atan2(34 - girl.position.x, -56 - girl.position.z);
         let dYaw = toDgjsYaw - cameraOrbit.yaw;
         while (dYaw > Math.PI) dYaw -= Math.PI * 2;
         while (dYaw < -Math.PI) dYaw += Math.PI * 2;
@@ -2465,42 +2545,47 @@ function loop() {
       }
     }
 
-    // Proximity prompts
+    // Proximity prompts (with 0.5m anti-flicker hysteresis so prompts never jitter at boundary!)
     let nearChest = null;
     for (const ch of chests) {
       if (ch.userData.opened || ch.userData.active === false) continue;
-      if (Math.hypot(ch.position.x - girl.position.x, ch.position.z - girl.position.z) < 3.2) {
+      const limit = state.nearChest === ch ? 3.85 : 3.3;
+      if (Math.hypot(ch.position.x - girl.position.x, ch.position.z - girl.position.z) < limit) {
         nearChest = ch; break;
       }
     }
+    const bellLimit = state.nearBell ? 5.05 : 4.5;
     const nearBell = !nearChest && world.dgjsBellStand &&
-      Math.hypot(world.dgjsBellStand.position.x - girl.position.x, world.dgjsBellStand.position.z - girl.position.z) < 3.6;
+      Math.hypot(world.dgjsBellStand.position.x - girl.position.x, world.dgjsBellStand.position.z - girl.position.z) < bellLimit;
 
     let nearFerry = null;
     if (!nearChest && !nearBell && !ferryBusy) {
       for (let i = 0; i < FERRY_PIERS.length; i++) {
         const fp = FERRY_PIERS[i];
-        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < 7.8) { nearFerry = i; break; }
+        const limit = state.nearFerry === i ? 8.4 : 7.8;
+        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < limit) { nearFerry = i; break; }
       }
     }
 
     let nearNpc = null;
     if (!nearChest && !nearBell && nearFerry == null) {
       for (const npc of npcs) {
-        if (Math.hypot(npc.model.position.x - girl.position.x, npc.model.position.z - girl.position.z) < 2.6) {
+        const limit = state.nearNpc === npc ? 3.35 : 2.8;
+        if (Math.hypot(npc.model.position.x - girl.position.x, npc.model.position.z - girl.position.z) < limit) {
           nearNpc = npc; break;
         }
       }
     }
     const nearDog = !nearChest && !nearBell && nearFerry == null && !nearNpc && !dogFollowing &&
-      Math.hypot(dog.position.x - girl.position.x, dog.position.z - girl.position.z) < 2.4;
+      Math.hypot(dog.position.x - girl.position.x, dog.position.z - girl.position.z) < (state.nearDog ? 3.0 : 2.5);
     const nearCat = !nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !catRubbed &&
-      Math.hypot(luckyCat.position.x - girl.position.x, luckyCat.position.z - girl.position.z) < 2.6;
+      Math.hypot(luckyCat.position.x - girl.position.x, luckyCat.position.z - girl.position.z) < (state.nearCat ? 3.2 : 2.7);
     let nearMtr = null;
     if (!nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !nearCat && !mtrBusy) {
       for (let i = 0; i < MTR_STATIONS.length; i++) {
         const s = MTR_STATIONS[i];
-        if (Math.hypot(s.x - girl.position.x, s.z - girl.position.z) < 6) { nearMtr = i; break; }
+        const limit = state.nearMtr === i ? 6.6 : 6.0;
+        if (Math.hypot(s.x - girl.position.x, s.z - girl.position.z) < limit) { nearMtr = i; break; }
       }
     }
 
@@ -2517,6 +2602,8 @@ function loop() {
       else if (nearBell) setPrompt('<span class="key-cap">E</span> 🎵 敲響女拔手鈴 Play DGJS Handbells!');
       else if (nearFerry != null)
         setPrompt(`<span class="key-cap">E</span> ⛴️ 搭天星小輪去${FERRY_PIERS[nearFerry].destName}!`);
+      else if (nearNpc?.opensGame === 'bells')
+        setPrompt('<span class="key-cap">E</span> 🎵 同同學合奏女拔手鈴 Play Handbells!');
       else if (nearNpc) setPrompt('<span class="key-cap">E</span> 同同學傾偈 Talk!');
       else if (nearDog) setPrompt('<span class="key-cap">E</span> 摸吓小狗 Pet the puppy!');
       else if (nearCat) setPrompt('<span class="key-cap">E</span> 摸吓招財貓 Lucky cat!');
@@ -2525,7 +2612,7 @@ function loop() {
       } else setPrompt(null);
 
       actionBtn.textContent =
-        nearChest ? '🎁' : nearBell ? '🎵' : nearFerry != null ? '⛴️' : nearDog ? '🐶' : nearCat ? '🐱' : nearMtr != null ? '🚇' : '💬';
+        nearChest ? '🎁' : (nearBell || nearNpc?.opensGame === 'bells') ? '🎵' : nearFerry != null ? '⛴️' : nearDog ? '🐶' : nearCat ? '🐱' : nearMtr != null ? '🚇' : '💬';
     }
   }
   lastMovingFlag = speedFactor > 0.1;
@@ -2674,7 +2761,7 @@ function loop() {
 // Landmark visual QA inspection presets (?inspect=dgjs, central, ymt, clock, ...)
 const inspectKey = new URLSearchParams(location.search).get('inspect');
 const inspectViews = {
-  dgjs:      { target: [34, 7, -95],    camera: [34, 14, -68] },
+  dgjs:      { target: [34, 6, -56],    camera: [34, 11, -86] },
   ymt:       { target: [-62, 6, -135],  camera: [-36, 16, -108] },
   central:   { target: [5, 22, 266],    camera: [-12, 24, 212] },
   clock:     { target: [-68, 18, 118],  camera: [-68, 24, 80] },

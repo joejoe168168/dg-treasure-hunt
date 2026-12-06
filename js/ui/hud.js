@@ -246,7 +246,7 @@ export class GameHud {
         [10, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
         [-8, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
         [-68, -46, '🎭 西九 WEST KOWLOON', '#ffcf80'],
-        [34, -95, '🏫 拔萃女小學 DGJS', '#ff9ec2'],
+        [34, -56, '🏫 拔萃女小學 DGJS', '#ff9ec2'],
         [-4, -76, '🚇 佐敦 JORDAN', '#e2d8ff'],
         [-34, -142, '🏮 油麻地 YAU MA TEI', '#ffb878'],
         [0, -204, '🛍️ 旺角 MONG KOK', '#7dffb2'],

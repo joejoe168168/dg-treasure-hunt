@@ -29,7 +29,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addLandmarks, addSign, addHkStreetSign, signTexture, loadHeroGlb, loadGlbTemplate, LANDMARK_ZONES } from './landmarks.js';
+import { addLandmarks, addSign, addHkStreetSign, signTexture, SIGN_DUAL_GEO, loadHeroGlb, loadGlbTemplate, LANDMARK_ZONES } from './landmarks.js';
 import { LOW_FX, pointLight } from './quality.js';
 import { UpdateScheduler } from './systems/update-scheduler.js';
 
@@ -758,46 +758,23 @@ export function createWorld(scene, renderer = null) {
     { x: -16.5, z: 65.0,   w: 12.5, d: 13.0, h: 28, matIdx: 4, sign: '金域大廈 Golden Mile', sCol: '#ffae5c', sBg: '#2b1e16' },
   ];
   const cornerZones = [];
+  const cornerFbGeo = new THREE.BoxGeometry(1, 1, 1);
   for (const cm of cornerMansions) {
     const g = new THREE.Group();
-    const shape = new THREE.Shape();
-    const hw = cm.w * 0.5, hd = cm.d * 0.5, r = 2.6;
-    shape.moveTo(-hw + r, -hd);
-    shape.lineTo(hw - r, -hd); shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
-    shape.lineTo(hw, hd - r);  shape.quadraticCurveTo(hw, hd, hw - r, hd);
-    shape.lineTo(-hw + r, hd); shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
-    shape.lineTo(-hw, -hd + r); shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
-
-    // Ground-floor curved retail arcade podium
-    const podGeo = new THREE.ExtrudeGeometry(shape, { depth: 4.8, bevelEnabled: false, curveSegments: 8 });
-    podGeo.rotateX(-Math.PI / 2);
-    const podMesh = new THREE.Mesh(podGeo, [roofConcreteMat, retailPodMat]);
-    podMesh.castShadow = podMesh.receiveShadow = true;
-    g.add(podMesh);
-
-    // Upper curved residential tower with horizontal HK concrete sun-breakers!
-    const towerGeo = new THREE.ExtrudeGeometry(shape, { depth: cm.h - 4.8, bevelEnabled: false, curveSegments: 8 });
-    towerGeo.rotateX(-Math.PI / 2);
-    // Scale side UVs cleanly for ExtrudeGeometry
-    const uv = towerGeo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, uv.getX(i) * 0.08, uv.getY(i) * 0.045);
-    }
-    const towerMesh = new THREE.Mesh(towerGeo, [roofConcreteMat, sharedBuildMats[cm.matIdx]]);
-    towerMesh.position.y = 4.8;
-    towerMesh.scale.set(0.95, 1, 0.95);
-    towerMesh.castShadow = towerMesh.receiveShadow = true;
-    g.add(towerMesh);
-
-    // Curved wrap-around awning band at y = 4.8m
-    const rimGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.35, bevelEnabled: false, curveSegments: 8 });
-    rimGeo.rotateX(-Math.PI / 2);
-    const rimMesh = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({ color: 0x9e2a34, roughness: 0.6 }));
-    rimMesh.scale.set(1.05, 1, 1.05);
-    rimMesh.position.y = 4.65;
-    g.add(rimMesh);
+    const hw = cm.w * 0.5, hd = cm.d * 0.5;
+    const fb = new THREE.Group();
+    const fbMesh = new THREE.Mesh(cornerFbGeo, sharedBuildMats[cm.matIdx]);
+    fbMesh.scale.set(cm.w, cm.h, cm.d);
+    fbMesh.position.y = cm.h * 0.5;
+    fbMesh.castShadow = fbMesh.receiveShadow = true;
+    fb.add(fbMesh);
+    g.add(fb);
+    loadHeroGlb('assets/buildings/hk-corner-curved.glb', g, fb, (root) => {
+      root.scale.set(cm.w / 10.0, cm.h / 27.8, cm.d / 10.0);
+    });
 
     g.position.set(cm.x, 0, cm.z);
+    g.rotation.y = cm.x < 0 ? 0 : Math.PI;
     scene.add(g);
     addCollider(cm.x, cm.z, cm.w + 0.4, cm.d + 0.4);
     world.occluders.push({ minX: cm.x - hw - 0.5, maxX: cm.x + hw + 0.5, minZ: cm.z - hd - 0.5, maxZ: cm.z + hd + 0.5, group: g });
@@ -856,11 +833,24 @@ export function createWorld(scene, renderer = null) {
   const shopColors = [0x9e2a36, 0x1e527a, 0x246b4c, 0xb8741e, 0x42306e, 0x9c5c18];
 
   const MODULAR_BLD_ARCHETYPES = [
-    { url: 'assets/buildings/hk-tonglau.glb',     baseH: 19.5, lots: [] },
-    { url: 'assets/buildings/hk-composite-a.glb', baseH: 26.8, lots: [] },
-    { url: 'assets/buildings/hk-composite-b.glb', baseH: 32.8, lots: [] },
-    { url: 'assets/buildings/hk-ginza-tower.glb', baseH: 36.8, lots: [] },
+    { url: 'assets/buildings/hk-tonglau.glb',            baseH: 19.5, lots: [] }, // 0: Post-war Tong Lau
+    { url: 'assets/buildings/hk-composite-a.glb',        baseH: 26.8, lots: [] }, // 1: Composite Mansion A
+    { url: 'assets/buildings/hk-composite-b.glb',        baseH: 32.8, lots: [] }, // 2: Composite Mansion B
+    { url: 'assets/buildings/hk-ginza-tower.glb',        baseH: 36.8, lots: [] }, // 3: Glass Ginza Tower
+    { url: 'assets/buildings/hk-corner-curved.glb',      baseH: 27.8, lots: [] }, // 4: Curved Corner Mansion
+    { url: 'assets/buildings/hk-pencil-tower.glb',       baseH: 38.2, lots: [] }, // 5: Slim HK Pencil Tower
+    { url: 'assets/buildings/hk-bamboo-reno.glb',        baseH: 24.2, lots: [] }, // 6: Bamboo Scaffolding Reno
+    { url: 'assets/buildings/hk-neon-commercial.glb',    baseH: 28.8, lots: [] }, // 7: Neon Commercial Podium
+    { url: 'assets/buildings/hk-modern-office.glb',      baseH: 41.2, lots: [] }, // 8: Modern Curtain-Wall Office
+    { url: 'assets/buildings/hk-heritage-shophouse.glb', baseH: 16.8, lots: [] }, // 9: Pre-War Verandah Shophouse
   ];
+  const DISTRICT_POOLS = {
+    central: [3, 5, 8, 8, 2],
+    mk:      [7, 7, 1, 2, 3, 5, 6],
+    ymt:     [0, 9, 1, 4, 6, 7],
+    jordan:  [0, 1, 2, 4, 5, 9],
+    tst:     [2, 3, 4, 5, 7, 8],
+  };
   const allLots = [];
 
   for (const b of blocks) {
@@ -873,16 +863,22 @@ export function createWorld(scene, renderer = null) {
         if (cx + w > b.x1 || cz + d > b.z1) break;
         if (!overlapsExclusion(cx, cx + w, cz, cz + d)) {
           const isCentral = cz > 200;
-          const h = isCentral ? (40 + rng() * 34) : (18 + rng() * 26);
+          const rawH = isCentral ? (40 + rng() * 34) : (18 + rng() * 26);
           const bw = w - 2.0, bd = d - 2.0;
           const bx = cx + w / 2, bz = cz + d / 2;
 
-          // Choose district-authentic Blender 4.2 modular HK building archetype!
-          const archIdx = isCentral
-            ? (rng() < 0.7 ? 3 : 2)
-            : cz < -75
-              ? ((rng() * 3) | 0)
-              : (1 + ((rng() * 3) | 0));
+          // Choose district-authentic Blender 4.2 modular HK building archetype across all 10 models!
+          const pool = isCentral
+            ? DISTRICT_POOLS.central
+            : cz < -170
+              ? DISTRICT_POOLS.mk
+              : cz < -110
+                ? DISTRICT_POOLS.ymt
+                : cz < -35
+                  ? DISTRICT_POOLS.jordan
+                  : DISTRICT_POOLS.tst;
+          const archIdx = pool[(rng() * pool.length) | 0];
+          const h = archIdx === 9 ? (15 + rng() * 5.5) : archIdx === 0 ? (17 + rng() * 8.5) : rawH;
           const arch = MODULAR_BLD_ARCHETYPES[archIdx];
           const rotSteps = (rng() * 4) | 0;
           const swapXZ = (rotSteps % 2) === 1;
@@ -1081,13 +1077,20 @@ export function createWorld(scene, renderer = null) {
     { text: '找換店 EXCHANGE', color: '#8be9ff', z: 32 },
   ];
   const bracketMat = new THREE.MeshStandardMaterial({ color: 0x3b4152, metalness: 0.5, roughness: 0.5 });
-  const signFaceGeo = new THREE.PlaneGeometry(6.8, 3.1);
-  const signBoxGeo = new THREE.BoxGeometry(7.0, 3.3, 0.30);
+  const neonCaseInst = new THREE.InstancedMesh(new THREE.BoxGeometry(7.0, 3.3, 0.30), bracketMat, neonDefs.length);
+  const neonTrussInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), bracketMat, neonDefs.length);
+  const neonDummy = new THREE.Object3D();
   neonDefs.forEach((n, i) => {
     const side = i % 2 === 0 ? 1 : -1;
     const y = 7.8 + (i % 3) * 2.5;
-    const signGroup = new THREE.Group();
-    signGroup.add(new THREE.Mesh(signBoxGeo, bracketMat));
+    neonDummy.position.set(side * 9.0, y, n.z);
+    neonDummy.rotation.set(0, 0, 0);
+    neonDummy.updateMatrix();
+    neonCaseInst.setMatrixAt(i, neonDummy.matrix);
+
+    neonDummy.position.set(side * 11.6, y + 1.2, n.z);
+    neonDummy.updateMatrix();
+    neonTrussInst.setMatrixAt(i, neonDummy.matrix);
 
     const tex = signTexture(n.text, n.color, '#0a0c20', 48);
     const faceMat = new THREE.MeshBasicMaterial({
@@ -1096,24 +1099,16 @@ export function createWorld(scene, renderer = null) {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const front = new THREE.Mesh(signFaceGeo, faceMat);
-    front.position.z = 0.17;
-    const back = new THREE.Mesh(signFaceGeo, faceMat);
-    back.position.z = -0.17;
-    back.rotation.y = Math.PI;
-    signGroup.add(front, back);
-
-    signGroup.position.set(side * 9.0, y, n.z);
-    scene.add(signGroup);
-
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.22), bracketMat);
-    truss.position.set(side * 11.6, y + 1.2, n.z);
-    scene.add(truss);
+    const faces = new THREE.Mesh(SIGN_DUAL_GEO, faceMat);
+    faces.scale.set(6.8, 3.1, 1.05);
+    faces.position.set(side * 9.0, y, n.z);
+    scene.add(faces);
 
     const glow = pointLight(new THREE.Color(n.color), 5, 16, 1.8);
     glow.position.set(side * 8.2, y, n.z);
     scene.add(glow);
   });
+  scene.add(neonCaseInst, neonTrussInst);
 
   // ---------------- Iconic HK Pedestrian Guardrails, Litter Bins & KMB Bus Stops ----------------
   {
@@ -1350,32 +1345,26 @@ export function createWorld(scene, renderer = null) {
     }
   }
 
-  // ---------------- Temple Street Night Market (廟街夜市) ----------------
+  // ---------------- Temple Street Night Market (廟街夜市 — Blender 4.2 Paifang Archway!) ----------------
   {
-    const red = new THREE.MeshStandardMaterial({ color: 0xc23434, roughness: 0.55 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xe8b54a, metalness: 0.45, roughness: 0.35 });
     const gate = new THREE.Group();
-    for (const side of [-1, 1]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 7.2, 10), red);
-      pillar.position.set(side * 4.5, 3.6, 0);
-      gate.add(pillar);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(11.2, 1.25, 1.05), red);
-    beam.position.y = 7.1;
-    gate.add(beam);
-    const roofG = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.65, 2.1), gold);
-    roofG.position.y = 8.0;
-    gate.add(roofG);
-    const plaqueTex = signTexture('廟街夜市 TEMPLE ST', '#ffd35c', '#7a1f1f', 40);
+    const fbGate = new THREE.Group();
+    const fbBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(11.2, 8.2, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xc23434, roughness: 0.55 }),
+    );
+    fbBeam.position.y = 4.1;
+    fbGate.add(fbBeam);
+    gate.add(fbGate);
+    loadHeroGlb('assets/landmarks/temple-paifang/temple-paifang.glb', gate, fbGate);
     const plaqueMat = new THREE.MeshBasicMaterial({
-      map: plaqueTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      map: signTexture('廟街夜市 TEMPLE ST', '#ffd35c', '#7a1f1f', 40),
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     });
-    for (const dir of [1, -1]) {
-      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.35), plaqueMat);
-      plaque.position.set(0, 7.05, dir * 0.58);
-      if (dir < 0) plaque.rotation.y = Math.PI;
-      gate.add(plaque);
-    }
+    const plaque = new THREE.Mesh(SIGN_DUAL_GEO, plaqueMat);
+    plaque.scale.set(5.8, 1.25, 3.6);
+    plaque.position.set(0, 6.9, 0);
+    gate.add(plaque);
     gate.position.set(-28, 0, -44);
     scene.add(gate);
     addCollider(-32.5, -44, 1.2, 1.2);
@@ -1750,29 +1739,22 @@ export function createWorld(scene, renderer = null) {
     });
   }
 
-  // Iconic HK Bamboo Scaffolding with Green Safety Netting (on Austin/Jordan West block -44, -57)
+  // Iconic HK Bamboo Scaffolding with Green Safety Netting (Blender 4.2 .GLB at Austin/Jordan West -44, -57)
   {
     const g = new THREE.Group();
-    const bld = new THREE.Mesh(new THREE.BoxGeometry(8, 16, 8),
-      new THREE.MeshStandardMaterial({ color: 0xa29c92, roughness: 0.90 }));
-    bld.position.y = 8; bld.castShadow = true; g.add(bld);
-    const bambooM = new THREE.MeshStandardMaterial({ color: 0xd9bc76, roughness: 0.75 });
-    for (let i = 0; i <= 5; i++) {
-      for (const face of [[i * 1.9 - 4.75, 4.85], [4.85, i * 1.9 - 4.75]]) {
-        const v = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 16.6, 5), bambooM);
-        v.position.set(face[0], 8.3, face[1]);
-        g.add(v);
-      }
-    }
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(10, 16.6),
-      new THREE.MeshBasicMaterial({ color: 0x247a4c, transparent: true, opacity: 0.34, side: THREE.DoubleSide }));
-    net.position.set(0, 8.3, 5.05); g.add(net);
-    const net2 = net.clone();
-    net2.rotation.y = Math.PI / 2;
-    net2.position.set(5.05, 8.3, 0); g.add(net2);
+    const fb = new THREE.Group();
+    const bld = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 22, 9.6),
+      new THREE.MeshStandardMaterial({ color: 0x247a4c, roughness: 0.78 }),
+    );
+    bld.position.y = 11;
+    fb.add(bld);
+    g.add(fb);
+    loadHeroGlb('assets/buildings/hk-bamboo-reno.glb', g, fb);
     g.position.set(-44, 0, -57);
     scene.add(g);
     addCollider(-44, -57, 10.6, 10.6);
+    world.occluders.push({ minX: -49.6, maxX: -38.4, minZ: -62.6, maxZ: -51.4, group: g });
   }
 
   // Temple Street Open-Air Claypot Rice Dai Pai Dong Tables (Instanced — 2 draw calls!)
@@ -1934,7 +1916,7 @@ export function createWorld(scene, renderer = null) {
 export const CHEST_SPOTS = [
   // Default 16 (indices 0..15 — spans ALL districts including Central HK Island & DGJS!)
   { x: -68,  z: 110,  hint: '鐘樓 Clock Tower', district: 'tst' },
-  { x: 34,   z: -84,  hint: '拔萃女小學 DGJS Campus', district: 'jordan' },
+  { x: 28.5, z: -69.5, hint: '拔萃女小學 DGJS Campus', district: 'jordan' },
   { x: -86,  z: 106,  hint: '尖沙咀天星碼頭 Star Ferry Pier', district: 'tst' },
   { x: -20,  z: 106,  hint: '香港太空館 Space Museum', district: 'tst' },
   { x: -24,  z: 93,   hint: '半島酒店 The Peninsula', district: 'tst' },
@@ -1974,7 +1956,7 @@ export const STAR_SPOTS = [
 ];
 
 export const GIFT_SPOTS = [
-  [6, -40], [-6, 15], [-50, 8], [35, -58], [-28, -70],
+  [6, -40], [-6, 15], [-50, 8], [24, -71.5], [-28, -70],
   [-62, 90], [20, 92], [70, 30], [-90, -55], [5, 122],
   [48, 8], [-40, -38], [28, -85], [-60, -128], [-22, 236], [42, 240],
   [-10, -182], [32, -216],
@@ -1997,10 +1979,10 @@ export const NPC_SPOTS = [
   { x: -10.2, z: -200,  variant: 'classic', fact: '歡迎嚟到旺角！隔離朗豪坊有全港最長嘅室內「通天梯」，對面通菜街就係熱鬧嘅女人街喇！' },
   { x: -38.0, z: -8.0,  variant: 'classic', fact: '你知道嗎？九龍公園以前係英軍威菲路軍營，而家湖入面住咗一大群粉紅色紅鸛！' },
   { x: -58.0, z: 112.0, variant: 'tall',    fact: '尖沙咀鐘樓有 44 米高，用紅磚同花崗岩起成，係舊九廣鐵路火車總站唯一留低嘅古蹟！' },
-  { x: 14.5,  z: -88.2, variant: 'curvy',   fact: '向前行幾步就係佐敦道一號我哋女拔校舍喇！記得試吓門口嘅手鈴音樂小遊戲呀！' },
+  { x: 14.5,  z: -72.0, variant: 'curvy',   fact: '向前行幾步左手邊就係佐敦道一號我哋女拔校舍正門、寶箱同手鈴音樂亭喇！' },
   { x: -38.0, z: 109.0, variant: 'petite',  fact: '1881 Heritage 以前係水警總部，上面個圓球叫「時間球」；前面綠色碼頭圈按 E 就可搭船過中環！' },
   { x: 30.0,  z: 120.0, variant: 'slender', fact: '去尖沙咀碼頭或者海濱渡輪站按 E 就可以搭天星小輪過海去中環，入面仲有 3 個寶箱等緊你！' },
-  { x: 20.5,  z: -87.8, variant: 'slender', fact: '歡迎返到佐敦道 1 號拔萃女小學！Daily Simple Excellence — 快啲去敲響音樂手鈴啦！' },
+  { x: 35.2,  z: -70.2, variant: 'slender', opensGame: 'bells', fact: '歡迎嚟到佐敦道 1 號拔萃女小學！Daily Simple Excellence — 一齊玩女拔手鈴節奏大合奏啦！🎵' },
   { x: -42.0, z: -128.0, variant: 'tall',   fact: '油麻地果欄有過百年歷史，隔離仲有愛德華式建築嘅舊油麻地警署同紅磚屋！' },
   { x: -18.0, z: 233.0, variant: 'petite',  fact: '歡迎嚟到中環海濱！呢度有 60 米高摩天輪，向南行仲見到中環港鐵站、中銀大廈同叮叮電車！' },
   { x: 14.5,  z: 260.5, variant: 'curvy',   fact: '呢度係中環皇后像廣場同終審法院！隔離就係貝聿銘設計嘅中銀大廈同滙豐總行銅獅子！' },

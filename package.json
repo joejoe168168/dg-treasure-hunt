@@ -1,6 +1,6 @@
 {
   "name": "dg-treasure-hunt",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "3D educational treasure hunt across Yau Tsim Mong (Mong Kok, Yau Ma Tei, Jordan DGJS, TST) and Central Hong Kong, built with Three.js & Blender 4.2",
   "type": "module",
   "engines": {
