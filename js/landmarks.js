@@ -10,12 +10,12 @@
 //     Prudential Centre, Kowloon Cricket Club, Australia Dairy
 //     Cafe on Parkes St, Temple St Night Market, Jordan MTR
 //   • Tsim Sha Tsui: Park Lane Shopper's Boulevard (right by
-//     spawn!), St Andrew's Church (GLB), Kowloon Mosque (GLB),
-//     iSQUARE, Chungking Mansions, The Peninsula + Helipad
-//     Tower (GLB), 1881 Heritage (GLB), Harbour City + Ocean
+//     spawn!), St Andrew's Church, Kowloon Mosque, former
+//     Kowloon British School, iSQUARE, Chungking Mansions,
+//     Signal Hill, Peninsula (GLB), 1881 Heritage (GLB), Harbour City + Ocean
 //     Terminal + Cruise Ship + ICC West Kowloon skyline,
 //     Clock Tower (GLB), Star Ferry Pier (GLB), Cultural Centre
-//     (GLB), Space Museum (GLB), HKMoA, K11 MUSEA (GLB) +
+//     (GLB), Space Museum (GLB), HKMoA, K11 MUSEA +
 //     Rosewood Victoria Dockside, Avenue of Stars, TST MTR
 //   • Central (across Victoria Harbour via Star Ferry / MTR):
 //     Central Star Ferry Pier 7 (GLB), HK Observation Wheel,
@@ -26,6 +26,13 @@
 import * as THREE from 'three';
 import { LOW_FX, pointLight } from './quality.js';
 import { gltfLoader } from './app/asset-manager.js';
+import { createDgjsExterior, createTstFerryTerminal } from './art/hk-landmark-models.js';
+import { createYauMaTeiPoliceExterior, createFruitMarketExterior, createYauMaTeiRedBrickExterior, createHeritageClockTower,
+  createStreetMarket, MARKET_PITCHES } from './art/heritage-streets.js';
+import {
+  createKowloonMosqueExterior, createStAndrewsExterior, createChungkingMansionsExterior,
+  createHarbourCityExterior, createK11MuseaExterior, createRosewoodDocksideExterior, ADDED_KOWLOON_ARCHITECTURE,
+} from './art/kowloon-architecture.js';
 
 const signTexCache = new Map();
 export function signTexture(text, color = '#ffffff', bg = '#10142e', fontSize = 44, subText = '') {
@@ -322,48 +329,32 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     }
   };
   const mark = (x, z, color, r = 5) => world.minimapItems.push({ x, z, color, r });
+  function facadePlaque(text, subText, x, y, z, w, h, bg, yaw = Math.PI) {
+    const material = new THREE.MeshBasicMaterial({ map: signTexture(text, '#fff6df', bg, 38, subText) });
+    const mesh = new THREE.Mesh(SIGN_PLANE_GEO, material);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, 1);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+  }
   const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.74, ...opts });
   const roofMat = M(0x838890, { roughness: 0.88 });
   const box6 = (wallM) => [wallM, wallM, roofMat, roofMat, wallM, wallM];
 
   // ============================================================================
-  // 1. JORDAN HEARTLAND — DGJS CAMPUS (拔萃女小學, 1 Jordan Road) — BLENDER GLB!
-  //    Arranged on the +Z side of Jordan Rd (34, 0, -56) facing -Z so players
-  //    approaching on Jordan Rd see the ENTIRE DGJS Campus, Treasure Chest &
-  //    Glowing Musical Handbell Gazebo full-frontal in center screen!
+  // 1. JORDAN HEARTLAND — exterior-inspired DGJS at 1 Jordan Road.
+  // +Z in model space faces the game plaza; this is not the real campus orientation.
   // ============================================================================
   {
-    const campus = new THREE.Group();
-    const fb = makeSimpleFallback(29, 13, 15, 0xf2efe8);
-    campus.add(fb);
-    loadHeroGlb('assets/landmarks/dgjs/dgjs-medium.glb', campus, fb);
-
-    // Campus courtyard flagpoles & ornamental banyan trees
-    const goldM = M(0xffd35c, { metalness: 0.78, roughness: 0.24 });
-    for (const fx of [-6.4, 6.8]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 8.8, 6), M(0xd8dce4, { metalness: 0.6 }));
-      pole.position.set(fx, 4.4, 8.5); campus.add(pole);
-      const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.95, 0.04),
-        new THREE.MeshBasicMaterial({ color: fx < 0 ? 0x1f3278 : 0xffd35c }));
-      flag.position.set(fx + 0.82, 8.0, 8.5); campus.add(flag);
-    }
-    for (const tx of [-12.5, 12.8]) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 7), M(0x5c432c));
-      trunk.position.set(tx, 1.2, 8.2); campus.add(trunk);
-      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9, 1), M(0x2f7d44));
-      crown.position.set(tx, 3.3, 8.2); crown.castShadow = true; campus.add(crown);
-    }
-
+    const campus = createDgjsExterior();
     campus.position.set(34, 0, -56);
-    campus.rotation.y = Math.PI; // Front portico & rotunda face -Z straight toward Jordan Rd (z = -80)!
+    campus.rotation.y = Math.PI;
     scene.add(campus);
     addCollider(34, -56, 30.5, 15.5);
     mark(34, -56, '#2b3f8c', 8);
-    addSign(scene, '拔萃女小學 · DGJS', 34, 8.4, -64.8, 13.8, '#ffd35c', Math.PI, '#1e2d6b', '1 JORDAN ROAD · 佐敦道一號');
-    const campusGlow = pointLight(0xffe6b0, 9, 30, 1.7);
-    campusGlow.position.set(34, 6, -66); scene.add(campusGlow);
+    facadePlaque('拔萃女小學 · DGJS', '1 JORDAN ROAD · 佐敦道一號', 34.3, 3.61, -63.54, 7.65, 1.10, '#182e4c');
 
-    // Unmistakable Blender 4.2 DGJS Handbell Music Gazebo + Glowing Floor Ring & Beacon in Front Plaza!
+    // The handbell station is a fictional game prop in the plaza.
     const chimeStand = new THREE.Group();
     const fbBell = makeSimpleFallback(3.2, 3.8, 3.2, 0x1f3278);
     chimeStand.add(fbBell);
@@ -384,19 +375,19 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     bellRing.position.set(40.5, 0.18, -69.5);
     scene.add(bellRing);
     const bellBeacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.9, 10, 12, 1, true),
+      new THREE.CylinderGeometry(0.85, 1.7, 3.6, 12, 1, true),
       new THREE.MeshBasicMaterial({
-        color: 0xffd85c, transparent: true, opacity: 0.16,
+        color: 0xffd85c, transparent: true, opacity: 0.055,
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
       }),
     );
-    bellBeacon.position.set(40.5, 5.0, -69.5);
+    bellBeacon.position.set(40.5, 1.8, -69.5);
     scene.add(bellBeacon);
-    addSign(scene, '🎵 女拔手鈴小遊戲 Handbell Game', 41.2, 4.9, -71.8, 8.6, '#ffe066', Math.PI, '#261d5c', 'CLICK / PRESS E · 點擊手鈴亭或同學即玩！');
+    addOneWaySign(scene, '女拔手鈴 · Handbell Game', 41.2, 3.98, -71.25, 6.8, '#ffe39b', Math.PI, '#261d5c', '遊戲場景 · TAP OR PRESS E');
     mark(40.5, -69.5, '#ffcf48', 4);
   }
 
-  // ---- Kowloon Cricket Club (九龍木球會, 34, -98) — BLENDER GLB Open Green Lawn Across Jordan Rd! ----
+  // ---- Kowloon Cricket Club (九龍木球會, 10 Cox's Road) — its game lawn sits across the plaza. ----
   {
     const kcc = new THREE.Group();
     const fbKcc = makeSimpleFallback(20, 0.5, 18, 0x358848);
@@ -451,50 +442,24 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '旺角行人天橋 Mong Kok Bridge', 0, 9.8, -220.6, 12, '#9ce4ff', 0, '#124044');
   }
 
-  // ---- Tung Choi Street Ladies' Market & Sneaker St (通菜街女人街 / 波鞋街, x = 26, z = -206..-182) ----
+  // ---- Tung Choi Street Ladies' Market (通菜街女人街) ----
   {
-    const lm = new THREE.Group();
-    // Festive Mong Kok Market Archway at south entrance (z = -182)
-    const archRed = M(0xc82834, { roughness: 0.5 });
-    const archGold = M(0xf2be44, { metalness: 0.55, roughness: 0.32 });
-    for (const sx of [-4.4, 4.4]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.2, 8), archRed);
-      p.position.set(sx, 3.1, -182); lm.add(p);
-    }
-    const header = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.9, 0.7), archGold);
-    header.position.set(0, 6.1, -182); lm.add(header);
-    addSign(scene, '🛍️ 旺角女人街 Ladies\' Market', 26, 6.2, -181.5, 10.5, '#ffd35c', 0, '#8c1824', 'TUNG CHOI ST · 通菜街');
-
-    // Authentic Hong Kong Red-White-Blue (紅白藍帆布) Striped Market Stalls!
-    const rwbTex = makeCanvasTexture((g) => {
-      const stripes = ['#c8222c', '#f5f6fa', '#1d4c9e', '#f5f6fa'];
-      for (let i = 0; i < 16; i++) {
-        g.fillStyle = stripes[i % 4];
-        g.fillRect(i * 16, 0, 16, 256);
-      }
-    }, 256);
-    const rwbMat = new THREE.MeshStandardMaterial({ map: rwbTex, roughness: 0.72 });
-    const goodsCols = [0xff7eb6, 0xffd35c, 0x6be8ff, 0x8dff9e];
-    for (let i = 0; i < 8; i++) {
-      const sz = -205 + (i >> 1) * 6.2;
-      const sx = (i % 2 === 0) ? -4.2 : 4.2;
-      const stall = new THREE.Group();
-      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 4.4), rwbMat);
-      awning.position.y = 2.55; awning.rotation.z = sx < 0 ? -0.18 : 0.18; stall.add(awning);
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.15, 3.8), M(0x6e5238));
-      rack.position.y = 0.6; rack.castShadow = true; stall.add(rack);
-      const merch = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 3.4),
-        new THREE.MeshBasicMaterial({ color: goodsCols[i % 4] }));
-      merch.position.y = 1.35; stall.add(merch);
-      stall.position.set(sx, 0, sz);
-      lm.add(stall);
-      addCollider(26 + sx, sz, 2.5, 4.2, true);
-    }
-    lm.position.x = 26;
-    scene.add(lm);
+    scene.add(createStreetMarket('ladies'));
+    for (const { x, z, w, d } of MARKET_PITCHES.ladies) addCollider(x, z, w, d, true);
+    addHkStreetSign(scene, '通菜街 · 女人街', 'TUNG CHOI STREET', 22.15, -181.5, 0);
     mark(26, -195, '#c82834', 5);
   }
-
+  // ---- Reference-based heritage stops on the compressed Kowloon street grid. ----
+  for (const p of ADDED_KOWLOON_ARCHITECTURE) {
+    const g = p.create();
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = p.yaw;
+    scene.add(g);
+    addCollider(p.x, p.z, p.w, p.d);
+    mark(p.x, p.z, p.color, 5);
+    facadePlaque(p.label, p.sub, p.x + p.signZ * Math.sin(p.yaw), p.signY,
+      p.z + p.signZ * Math.cos(p.yaw), p.signWidth, 1.14, p.bg, p.yaw);
+  }
   // ---- King's Park Sports Ground & Green Hill (京士柏遊樂場 — East of 1 Jordan Rd DGJS!) ----
   {
     const kp = new THREE.Group();
@@ -552,31 +517,39 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   // ============================================================================
   // 2. YAU MA TEI DISTRICT (油麻地 — North of Jordan Road, z = -170..-100)
   // ============================================================================
-  // ---- Former Yau Ma Tei Police Station (-51, -138) — BLENDER GLB! ----
+  // ---- Former Yau Ma Tei Police Station (627 Canton Road, Grade 2 historic building) ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(18, 11, 11, 0x7589a2);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/ymt-police/ymt-police.glb', g, fb);
+    const g = createYauMaTeiPoliceExterior();
     g.position.set(-51, 0, -137);
     scene.add(g);
     addCollider(-51, -137, 19, 10.5);
     mark(-51, -137, '#7c8fa6', 6);
-    addSign(scene, '舊油麻地警署 Police Station', -51, 13.6, -134.5, 13, '#ffffff', 0, '#20385c', 'DECLARED MONUMENT · 1922');
+    facadePlaque('舊油麻地警署', 'FORMER POLICE STATION · 627 CANTON ROAD', -51, 3.30, -131.982,
+      4.40, 0.52, '#475c63', 0);
   }
 
-  // ---- Yau Ma Tei Wholesale Fruit Market & 1895 Red Brick Building (-78, -126) — BLENDER GLB! ----
+  // ---- Waterloo cluster: market west of Reclamation, theatre just east of it,
+  // ---- and the red-brick office across the compressed Canton/Shanghai spine.
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(19, 6.5, 13, 0xe5d6b8);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/fruit-market/fruit-market.glb', g, fb);
-    g.position.set(-78, 0, -126);
+    const g = createFruitMarketExterior();
+    g.position.set(-94.3, 0, -160.4);
     scene.add(g);
-    addCollider(-78, -126, 20, 13);
-    addCollider(-78, -139, 9, 8);
-    mark(-78, -126, '#d98c3c', 6);
-    addSign(scene, '油麻地果欄及紅磚屋 Fruit Market', -78, 6.8, -118.2, 13.5, '#ffd35c', 0, '#5c281c', 'EST. 1913 · 百年果欄');
+    addCollider(-94.3, -160.4, 20, 13);
+    mark(-94.3, -160.4, '#d98c3c', 6);
+    facadePlaque('油麻地果欄', 'YAU MA TEI FRUIT MARKET', -91.91, 3.48, -155.608, 3.57, 0.61, '#5c5c48', 0);
+
+    const office = createYauMaTeiRedBrickExterior();
+    office.position.set(-48.6, 0, -161.3);
+    office.rotation.y = Math.PI / 2;
+    scene.add(office);
+    addCollider(-48.6, -161.3, 8, 8.6);
+    mark(-48.6, -161.3, '#a95a48', 4);
+    facadePlaque('紅磚屋 Red Brick Building', '1895 · 8 WATERLOO ROAD', -44.94, 3.04, -161.3,
+      6.95, 0.82, '#6b4239', Math.PI / 2);
+
+    // Existing treasure stays in its original playable spot, marked as a game clue.
+    addSign(scene, '果欄尋寶線索 Fruit Market Trail', -73.5, 2.9, -117.6, 7.3,
+      '#fff1d0', 0, '#575440', 'GAME CLUE · MARKET IS NORTH');
   }
 
   // ---- Tin Hau Temple Complex (油麻地天后古廟, -44, -96) — BLENDER GLB! ----
@@ -616,11 +589,11 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     const fbBc = makeSimpleFallback(13, 14, 11, 0x1f4ca8);
     bc.add(fbBc);
     loadHeroGlb('assets/landmarks/cinematheque/cinematheque.glb', bc, fbBc);
-    bc.position.set(-80, 0, -160);
+    bc.position.set(-88.5, 0, -135.5);
     scene.add(bc);
-    addCollider(-80, -160, 13.5, 11.5);
-    mark(-80, -160, '#1f4ca8', 5);
-    addSign(scene, '🎬 百老匯電影中心 Cinematheque', -72.5, 7.2, -160, 12, '#ffe066', Math.PI / 2, '#162858', 'KUBRICK CAFE · 駿發花園');
+    addCollider(-88.5, -135.5, 13.5, 11.5);
+    mark(-88.5, -135.5, '#1f4ca8', 5);
+    addSign(scene, '🎬 百老匯電影中心 Cinematheque', -81.0, 7.2, -135.5, 12, '#ffe066', Math.PI / 2, '#162858', 'KUBRICK CAFE · 駿發花園');
   }
 
   // ---- Banyan Tree Square (榕樹頭) by Tin Hau Temple (-28, -128) ----
@@ -655,39 +628,34 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '柏麗購物大道 Park Lane', -9.8, 6.1, -16.8, 9.2, '#ffd35c', Math.PI / 2, '#1e3060');
   }
 
-  // ---- St Andrew's Church (138 Nathan Rd, 16, -22) — BLENDER GLB! ----
+  // ---- St Andrew's Church, 138 Nathan Road: see the west-facing public frontage. ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(8.5, 12, 15, 0x9d4433);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/st-andrews/st-andrews.glb', g, fb);
+    const g = createStAndrewsExterior();
     g.position.set(16, 0, -22);
+    g.rotation.y = -Math.PI / 2;
     scene.add(g);
-    addCollider(16, -22, 9, 16);
-    addCollider(16, -13, 5, 5);
-    mark(16, -22, '#9e4a38', 5);
-    addSign(scene, "聖安德烈堂 St Andrew's", 16, 7.8, -30.8, 12, '#ffd97a', Math.PI, '#241a14', 'DECLARED MONUMENT · 1906');
+    addCollider(16, -22, 8.2, 13.5);
+    mark(16, -22, '#a65744', 5);
+    facadePlaque("聖安德烈堂 St Andrew's", "GOTHIC REVIVAL · 138 NATHAN RD", 12.48, 2.78, -22.4,
+      7.15, 0.98, '#5b3d35', -Math.PI / 2);
   }
 
-  // ---- Kowloon Mosque (-18, -4) — BLENDER GLB! ----
+  // ---- Kowloon Masjid: west of Nathan Road beside Kowloon Park and Haiphong Road. ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(12, 12, 12, 0xf6f3ec);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/kowloon-mosque/kowloon-mosque.glb', g, fb);
-    g.position.set(-18, 0, -4);
+    const g = createKowloonMosqueExterior();
+    // Leave a narrow map gap between the marble plinth and Park Lane's shops.
+    g.position.set(-19.8, 0, -4);
+    g.rotation.y = Math.PI / 2;
     scene.add(g);
-    addCollider(-18, -4, 13, 13);
-    mark(-18, -4, '#f5f2ea', 5);
-    addSign(scene, '九龍清真寺 Kowloon Mosque', -18, 9.2, 3.4, 12, '#7dffb2', 0, '#14241c');
+    addCollider(-19.8, -4, 11.7, 12);
+    mark(-19.8, -4, '#f5f2ea', 5);
+    facadePlaque('九龍清真寺 Kowloon Mosque', '105 NATHAN RD · FIND FOUR MINARETS',
+      -15.32, 5.55, -4, 8.3, 1.03, '#2d514c', Math.PI / 2);
   }
 
-  // ---- Clock Tower (-68, 118) — BLENDER GLB! ----
+  // ---- Kowloon-Canton Railway Clock Tower (-68, 118) ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(6.2, 32, 6.2, 0x9b3d2c);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/clock-tower/clock-tower.glb', g, fb);
+    const g = createHeritageClockTower();
 
     // Raised granite reflection pool beside the Clock Tower (elevated to y=0.62 -> zero z-fighting!)
     const poolWall = new THREE.Mesh(new THREE.BoxGeometry(10, 0.58, 5), M(0xb7b0a4));
@@ -703,19 +671,16 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     up.position.set(-68, 6, 122); scene.add(up);
   }
 
-  // ---- TST Star Ferry Pier (-86, 120) + Central Promenade Ferry Landing (-34, 124) — BLENDER GLB! ----
+  // ---- Kowloon Point's low, two-storey TST Star Ferry terminal (not Central Pier 7). ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(14, 7, 14, 0xf4efe2);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/star-ferry-pier/star-ferry-pier.glb', g, fb);
+    const g = createTstFerryTerminal();
     g.position.set(-86, 0, 120);
     scene.add(g);
     addCollider(-86, 120, 14, 14);
-    addSign(scene, '⛴️ 尖沙咀天星碼頭 Star Ferry', -86, 7.2, 111.6, 13, '#7dffb2', Math.PI, '#124a36', 'CLICK / PRESS E · 搭船過中環 TO CENTRAL');
+    facadePlaque('尖沙咀天星碼頭 · Star Ferry', '中環 · CENTRAL', -86, 3.58, 113.035, 10.75, 0.74, '#145040');
     mark(-86, 120, '#1f6b4a', 5);
 
-    // Extra TST Central Waterfront Ferry Boarding Pavilion right at the foot of Nathan Rd (-34, 126)!
+    // Fictional waterfront fast-travel point; the real TST pier is the building to its west.
     const promPier = new THREE.Group();
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.45, 5.2), M(0x1b6848, { roughness: 0.42 }));
     canopy.position.y = 3.9; promPier.add(canopy);
@@ -727,9 +692,9 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     }
     promPier.position.set(-34, 0, 126.5);
     scene.add(promPier);
-    addSign(scene, '⛴️ 海濱渡輪站 Ferry to Central', -34, 4.8, 123.5, 11.5, '#7dffb2', Math.PI, '#124a36', 'CLICK / PRESS E · 即刻過海去中環');
+    addSign(scene, '海濱捷徑 · Harbour Shortcut', -34, 4.4, 123.5, 9.5, '#7dffb2', Math.PI, '#124a36', '遊戲捷徑 · IN-GAME FAST TRAVEL');
     // Single-sided directional arrow facing Nathan Rd (looking +Z, -X Star Ferry piers are to the RIGHT ➡!)
-    addOneWaySign(scene, '⛴️ 搭天星小輪過中環 STAR FERRY ➡', -6, 6.4, 106.5, 12.4, '#7dffb2', Math.PI, '#124a36', '向右行去綠色發光碼頭圈即可過海！');
+    addOneWaySign(scene, '天星碼頭 · STAR FERRY ➡', -6, 6.4, 106.5, 12.4, '#7dffb2', Math.PI, '#124a36', '沿海濱向西行 · WEST ALONG THE PROMENADE');
     mark(-34, 125, '#1f8c5e', 4.5);
 
     // Glowing Emerald Star Ferry Boarding Rings + Vertical Light Beacons at all 3 Ferry Landings!
@@ -738,7 +703,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     const beaconMat = new THREE.MeshBasicMaterial({
-      color: 0x4cffb0, transparent: true, opacity: 0.16,
+      color: 0x4cffb0, transparent: true, opacity: 0.052,
       side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const ferryRings = [];
@@ -747,8 +712,8 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       rMesh.rotation.x = -Math.PI / 2;
       rMesh.position.set(fx, 0.18, fz);
       scene.add(rMesh);
-      const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.5, 11, 12, 1, true), beaconMat);
-      bMesh.position.set(fx, 5.5, fz);
+      const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.5, 3.6, 12, 1, true), beaconMat);
+      bMesh.position.set(fx, 1.8, fz);
       scene.add(bMesh);
       ferryRings.push(rMesh);
     }
@@ -839,54 +804,52 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, 'iSQUARE 國際廣場', -10.4, 12, 38, 11, '#5cffe8', Math.PI / 2, '#101a36');
   }
 
-  // ---- Chungking Mansions (19, 72) — BLENDER GLB 5-Block T-Plan & Glowing Ground Arcade! ----
+  // ---- Chungking Mansions: east-side Nathan Road façade and closed shopfront. ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(21, 32, 14, 0x8c7a66);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/chungking-mansions/chungking-mansions.glb', g, fb);
+    const g = createChungkingMansionsExterior();
     g.position.set(19, 0, 72);
-    g.rotation.y = Math.PI;
+    g.rotation.y = -Math.PI / 2;
+    g.scale.set(0.82, 1, 1.02);
     scene.add(g);
-    addCollider(19, 72, 22, 14.5);
-    mark(19, 72, '#6e5f4e', 6);
-    addSign(scene, '重慶大廈 Chungking Mansions', 19, 8.5, 64.0, 14, '#ff9a5c', Math.PI, '#241c14', '36–44 NATHAN ROAD');
+    addCollider(19, 72, 14.5, 17.8);
+    mark(19, 72, '#b09883', 6);
+    facadePlaque('重慶大廈 Chungking Mansions', 'FIVE BLOCKS · 36–44 NATHAN ROAD',
+      11.85, 4.59, 72, 8.68, 1.12, '#66423b', -Math.PI / 2);
   }
 
-  // ---- K11 MUSEA (42, 114) — BLENDER GLB + Rosewood Victoria Dockside Supertall! ----
+  // ---- Victoria Dockside: planted K11 podium and its adjacent stepped Rosewood tower. ----
   {
-    const g = new THREE.Group();
-    const fb = makeSimpleFallback(24, 20, 19, 0xd9ccb4);
-    g.add(fb);
-    loadHeroGlb('assets/landmarks/k11-musea/k11-musea.glb', g, fb);
-    g.position.set(42, 0, 114);
+    const g = createK11MuseaExterior();
+    g.position.set(42, 0, 114.6);
     scene.add(g);
-    addCollider(42, 114, 25, 20);
-    mark(42, 114, '#d8c9b0', 7);
-    addSign(scene, 'K11 MUSEA', 42, 14.5, 102.6, 11.5, '#ffe7c2', Math.PI, '#2a2016', 'VICTORIA DOCKSIDE');
+    addCollider(42, 114.6, 25, 20);
+    mark(42, 114.6, '#d8c9b0', 7);
+    facadePlaque('K11 MUSEA 海濱', 'VICTORIA DOCKSIDE · LIVING WALL', 42.4, 4.41, 105.55,
+      8.5, 0.93, '#655646', Math.PI);
+    facadePlaque('K11 MUSEA', 'ART BY THE HARBOUR', 42.1, 4.49, 124.03,
+      7.3, 0.80, '#655646', 0);
 
-    // Rosewood / Victoria Dockside Supertall (284m KPF stepped tower — BLENDER GLB!)
-    const vd = new THREE.Group();
-    const fbVd = makeSimpleFallback(11.5, 86, 11.5, 0x173650);
-    vd.add(fbVd);
-    loadHeroGlb('assets/landmarks/rosewood-vd/rosewood-vd.glb', vd, fbVd);
-    vd.position.set(58, 0, 108);
+    const vd = createRosewoodDocksideExterior();
+    vd.position.set(59.5, 0, 111.6);
     scene.add(vd);
-    addCollider(58, 108, 11.5, 11.5);
-    mark(58, 108, '#1a3d58', 4);
+    addCollider(59.5, 111.6, 11.6, 11.6);
+    mark(59.5, 111.6, '#526e79', 5);
+    facadePlaque('香港瑰麗酒店 Rosewood', 'A TOWER WITH STEPPED TERRACES', 59.5, 6.27, 105.76,
+      8.35, 1.02, '#4c5150', Math.PI);
   }
 
-  // ---- Harbour City + China HK City + ICC + Ocean Terminal & Cruise Liner — ALL BLENDER GLBs! ----
+  // ---- Harbour City precinct, China HK City, Ocean Terminal and the skyline. ----
   {
-    const mallGroup = new THREE.Group();
-    const fbHc = makeSimpleFallback(18, 22, 76, 0x3d5273);
-    mallGroup.add(fbHc);
-    loadHeroGlb('assets/landmarks/harbour-city/harbour-city.glb', mallGroup, fbHc);
+    const mallGroup = createHarbourCityExterior();
     mallGroup.position.set(-80, 0, 40);
+    mallGroup.rotation.y = Math.PI / 2;
     scene.add(mallGroup);
-    addCollider(-80, 40, 18, 78);
-    mark(-80, 40, '#44506e', 8);
-    addSign(scene, '海港城 Harbour City', -68.5, 10.8, 40, 15, '#7db8ff', Math.PI / 2, '#141c34', 'CANTON ROAD · 廣東道名店街');
+    addCollider(-80, 40, 18, 76);
+    mark(-80, 40, '#647d8c', 8);
+    facadePlaque('海港城 Harbour City', 'CANTON ROAD · OCEAN TERMINAL',
+      -72.69, 6.54, 42, 10.52, 1.21, '#344f66', Math.PI / 2);
+    facadePlaque('海運大廈 Ocean Terminal', 'HARBOUR CITY WATERFRONT', -71.25, 4.80, 66,
+      8.44, 0.98, '#345164', Math.PI / 2);
 
     // China Hong Kong City (中港城金色雙子塔 — BLENDER GLB!)
     const chkc = new THREE.Group();
@@ -1140,13 +1103,16 @@ export function addLandmarks(scene, world, { buildingTexture }) {
 
 // Footprint rectangles where generic filler buildings must NOT spawn
 export const LANDMARK_ZONES = [
+  ...ADDED_KOWLOON_ARCHITECTURE.map(({ x, z, w, d }) => ({
+    minX: x - w / 2 - 1, maxX: x + w / 2 + 1, minZ: z - d / 2 - 1, maxZ: z + d / 2 + 1,
+  })),
   // Kowloon Park, Park Lane Shopper's Boulevard & Mosque
   { minX: -54, maxX: -9, minZ: -32, maxZ: 3 },
   // St Andrew's Church
   { minX: 6, maxX: 26, minZ: -32, maxZ: -8 },
   // DGJS Campus & Forecourt Plaza (1 Jordan Road — +Z side facing Jordan Rd!)
   { minX: 16, maxX: 52, minZ: -74, maxZ: -46 },
-  // Kowloon Cricket Club (Cox's Road across Jordan Rd from DGJS)
+  // Kowloon Cricket Club (existing game position)
   { minX: 18, maxX: 50, minZ: -110, maxZ: -86 },
   // iSQUARE
   { minX: -31, maxX: -9, minZ: 28, maxZ: 48 },
@@ -1164,7 +1130,10 @@ export const LANDMARK_ZONES = [
   { minX: -85, maxX: -59, minZ: 258, maxZ: 278 },
   // Jordan Dairy Cafe block
   { minX: -24, maxX: -10, minZ: -75, maxZ: -61 },
-  // Yau Ma Tei Police Station, Fruit Market, Jade Market & Broadway Cinematheque
+  // Waterloo: market and former pumping-station office have independent lots.
+  { minX: -105, maxX: -83.3, minZ: -168, maxZ: -153.5 },
+  { minX: -53.7, maxX: -43.5, minZ: -166.6, maxZ: -156 },
+  // Yau Ma Tei Police Station, Jade Market & Broadway Cinematheque
   { minX: -65, maxX: -38, minZ: -154, maxZ: -128 },
   { minX: -94, maxX: -65, minZ: -168, maxZ: -90 },
   // Tin Hau Temple

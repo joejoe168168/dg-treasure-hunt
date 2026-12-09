@@ -26,6 +26,100 @@ function tone(freq, dur, type = 'sine', vol = 0.18, when = 0, slideTo = null, ch
   osc.stop(t0 + dur + 0.05);
 }
 
+const ferryNoise = new WeakMap();
+function harbourFoam(context) {
+  if (ferryNoise.has(context)) return ferryNoise.get(context);
+  // Keep one small reusable buffer per audio context. Filtered noise sounds like
+  // water, without a downloaded recording or a running audio loop.
+  const rate = 12000;
+  const buffer = context.createBuffer(1, rate * 3, rate);
+  const samples = buffer.getChannelData(0);
+  let state = 41763;
+  for (let i = 0; i < samples.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    samples[i] = state / 2147483648 - 1;
+  }
+  ferryNoise.set(context, buffer);
+  return buffer;
+}
+
+// Ferry cues use the same context and effects preference as the rest of the game.
+// The caller stops them when a rider skips or when the tab is hidden.
+export function playFerrySound(phase) {
+  if (!(effectsVolume > 0) || !['short', 'voyage', 'dock'].includes(phase)) return;
+  const context = ac(), now = context.currentTime, bus = context.createGain();
+  const active = new Map();
+  bus.gain.value = effectsVolume;
+  bus.connect(context.destination);
+
+  function play(source, tail, start, end) {
+    active.set(source, tail);
+    source.addEventListener('ended', () => {
+      const chain = active.get(source);
+      if (!chain) return;
+      source.disconnect();
+      chain.forEach(node => node.disconnect());
+      active.delete(source);
+      if (!active.size) bus.disconnect();
+    }, { once: true });
+    source.start(now + start);
+    source.stop(now + end);
+  }
+
+  function horn(frequency, start, seconds, level, wave = 'sine') {
+    const voice = context.createOscillator(), volume = context.createGain();
+    const at = now + start;
+    voice.type = wave;
+    voice.frequency.setValueAtTime(frequency * .985, at);
+    voice.frequency.linearRampToValueAtTime(frequency, at + .12);
+    voice.frequency.linearRampToValueAtTime(frequency * .978, at + seconds);
+    volume.gain.setValueAtTime(.0001, at);
+    volume.gain.linearRampToValueAtTime(level, at + Math.min(.09, seconds * .26));
+    volume.gain.setValueAtTime(level * .89, at + seconds * .58);
+    volume.gain.exponentialRampToValueAtTime(.0001, at + seconds);
+    voice.connect(volume).connect(bus);
+    play(voice, [volume], start, start + seconds + .015);
+  }
+
+  function wash(seconds, loudness) {
+    const noise = context.createBufferSource(), tint = context.createBiquadFilter(), swell = context.createGain();
+    noise.buffer = harbourFoam(context);
+    tint.type = 'bandpass';
+    tint.frequency.setValueAtTime(790, now);
+    tint.frequency.exponentialRampToValueAtTime(465, now + seconds);
+    tint.Q.value = .48;
+    swell.gain.setValueAtTime(0, now);
+    swell.gain.linearRampToValueAtTime(loudness, now + seconds * .18);
+    swell.gain.linearRampToValueAtTime(loudness * .43, now + seconds * .43);
+    swell.gain.linearRampToValueAtTime(loudness * .82, now + seconds * .63);
+    swell.gain.linearRampToValueAtTime(0, now + seconds);
+    noise.connect(tint).connect(swell).connect(bus);
+    play(noise, [tint, swell], 0, seconds + .015);
+  }
+
+  if (phase === 'dock') {
+    wash(.38, .047);
+    horn(440, .085, .21, .045);
+    horn(658, .16, .33, .031);
+  } else {
+    const short = phase === 'short';
+    wash(short ? .67 : 2.17, .21);
+    const length = short ? .35 : .69;
+    horn(147, .12, length, .089, 'triangle');
+    horn(294, .13, length * .96, .043);
+    horn(439, .14, length * .91, .024);
+  }
+
+  let stopped = false;
+  return () => {
+    if (stopped || context.state === 'closed') return;
+    stopped = true;
+    const stopAt = context.currentTime;
+    bus.gain.setTargetAtTime(0, stopAt, .012);
+    for (const source of active.keys()) source.stop(stopAt + .06);
+  };
+}
+
 export const sfx = {
   unlock() { ac(); },  // call on first user gesture
 
@@ -76,6 +170,12 @@ export const sfx = {
   fanfare() {
     [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) =>
       tone(f, 0.2, 'triangle', 0.15, i * 0.09));
+  },
+  bell(freq, dur = 0.36, shimmer = false) {
+    if (effectsVolume <= 0) return;
+    tone(freq, dur, 'triangle', 0.18);
+    tone(freq * 2, dur, 'sine', 0.035);
+    if (shimmer) tone(freq * 1.5, dur, 'sine', 0.028);
   },
   camera() {
     tone(1480, 0.04, 'square', 0.08);

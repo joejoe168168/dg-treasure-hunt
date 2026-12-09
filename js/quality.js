@@ -7,7 +7,9 @@
 // ============================================================
 import * as THREE from 'three';
 
-export const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+// Use the primary pointer for defaults, not the presence of an unused touchscreen.
+export const IS_TOUCH = matchMedia('(pointer: coarse)').matches ||
+  (!matchMedia('(pointer: fine)').matches && 'ontouchstart' in window);
 export const QUALITY_PRESETS = Object.freeze({
   low: Object.freeze({ name: 'low', pixelRatio: 1.5, shadows: false, bloom: false, density: .6 }),
   medium: Object.freeze({ name: 'medium', pixelRatio: 2, shadows: true, bloom: false, density: .85 }),

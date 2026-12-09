@@ -2,13 +2,15 @@
 <html lang="zh-HK">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>DG Treasure Hunt · 女拔香江尋寶記</title>
 <link rel="icon" href="assets/avatars/dg-crest.jpg">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/mtr-ride.css">
+<link rel="stylesheet" href="css/ferry-ride.css">
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
+  <canvas id="game-canvas" tabindex="0" data-dialog-background aria-label="香港尋寶場景 Treasure Hunt playfield" aria-describedby="keyboard-controls"></canvas>
 
   <!-- ============ START SCREEN ============ -->
   <div id="start-screen" class="overlay" role="dialog" aria-modal="true" aria-labelledby="game-title">
@@ -24,7 +26,7 @@
       </p>
       <div class="name-entry">
         <label id="label-player-name" for="player-name">輸入你的名字 Enter your name</label>
-        <input id="player-name" type="text" maxlength="14" placeholder="e.g. Hailey" autocomplete="off" autofocus>
+        <input id="player-name" type="text" maxlength="14" placeholder="e.g. Hailey" autocomplete="off" data-desktop-initial-focus>
 
         <label id="label-char-select">選擇女拔同學角色 Choose your DGJS Girl (Same Uniform, 5 Shapes)</label>
         <div id="character-row" class="character-row" role="group" aria-labelledby="label-char-select">
@@ -99,46 +101,67 @@
       <div class="controls-hint" style="margin-bottom:5px;color:#5b6598">
         🖱 點擊寶箱、同學、天星碼頭、港鐵站（可自選車站過海去中環！）或女拔手鈴 · 🎥 右側可調校視角
       </div>
-      <div class="controls-hint">
-        🖥️ WASD / 方向鍵移動 · E 互動 · R 重設鏡頭 &nbsp;|&nbsp; 📱 左搖桿移動 · 上半屏滑動轉鏡 · 雙指縮放
+      <div class="controls-hint" id="keyboard-controls">
+        ⌨️ WASD 或方向鍵移動 · E 互動 · R 重設鏡頭 &nbsp;|&nbsp; 📱 左下搖桿移動 · 右半邊滑動睇四周 · 點擊物件互動
       </div>
       <div class="version-label">Version 2.3.1 · DGJS Yau Tsim Mong &amp; Central Blender 3D Edition</div>
     </div>
   </div>
 
   <!-- ============ HUD ============ -->
-  <div id="hud" class="hidden">
-    <div id="hud-top-left">
-      <div class="hud-pill" id="hud-name">⭐ —</div>
-      <div class="hud-pill" id="hud-score">分數 Score: 0</div>
-      <div class="hud-pill hidden" id="hud-streak">🔥 連擊 0</div>
-      <div class="hud-pill" id="hud-chests">寶箱 🎁 0 / 16</div>
-      <div class="hud-pill hidden" id="hud-session-time">⏱ 10:00</div>
-      <div class="hud-pill small" id="hud-coins">💰 0 &nbsp;⭐ 0</div>
-      <button type="button" class="hud-pill small" id="mute-btn" title="音樂開關 Music on/off">🔊 音樂</button>
-      <button type="button" class="hud-pill small" id="time-btn" title="光影切換 Morning / Sunset / Night">🌅 早晨</button>
-      <button type="button" class="hud-pill small" id="map-open-btn" title="香港大地圖 Full HK Map (M)">🗺️ 地圖</button>
-      <button type="button" class="hud-pill small" id="minigame-open-btn" title="小遊戲中心 Mini-Games">🎮 小遊戲</button>
-      <button type="button" class="hud-pill small full-span" id="pause-btn" title="暫停及設定 Pause and settings">⚙️ 設定</button>
-    </div>
-
-    <div id="mp-hud-card" class="hidden" aria-live="polite">
-      <div class="mp-hud-head">
-        <b id="mp-room-label">👯 房號 DG88</b>
-        <div class="mp-emotes">
-          <button type="button" class="emote-btn" data-emote="👋" title="揮手 Wave">👋</button>
-          <button type="button" class="emote-btn" data-emote="🎉" title="歡呼 Cheer">🎉</button>
-          <button type="button" class="emote-btn" data-emote="💡" title="發現寶箱 Hint">💡</button>
+  <div id="hud" class="hidden" data-dialog-background>
+    <div id="hud-board">
+      <div id="hud-status">
+        <div id="hud-top-left">
+          <div class="hud-pill" id="hud-name">⭐ —</div>
+          <div class="hud-pill" id="hud-score">分數 Score: 0</div>
+          <div class="hud-pill hidden" id="hud-streak">🔥 連擊 0</div>
+          <div class="hud-pill" id="hud-chests">寶箱 🎁 0 / 16</div>
+          <div class="hud-pill hidden" id="hud-session-time">⏱ 10:00</div>
+          <div class="hud-pill small" id="hud-coins">💰 0 &nbsp;⭐ 0</div>
+          <button type="button" class="hud-pill small" id="mute-btn" title="音樂開關 Music on/off">🔊 音樂</button>
+          <button type="button" class="hud-pill small" id="time-btn" title="光影切換 Morning / Sunset / Night">🌅 早晨</button>
+          <button type="button" class="hud-pill small" id="map-open-btn" title="香港大地圖 Full HK Map (M)">🗺️ 地圖</button>
+          <button type="button" class="hud-pill small" id="minigame-open-btn" title="小遊戲中心 Mini-Games">🎮 小遊戲</button>
+          <button type="button" class="hud-pill small full-span" id="pause-btn" title="暫停及設定 Pause and settings">⚙️ 設定</button>
         </div>
-      </div>
-      <div id="mp-peer-list"></div>
-    </div>
 
-    <canvas id="minimap" width="180" height="180" role="img" title="點擊打開香港四區大地圖 Click to open full HK map" aria-label="香港尋寶小地圖：包含油麻地、佐敦女拔、尖沙咀、維多利亞港及中環。金點是未開寶箱，粉紅點是玩家。"></canvas>
-    <div id="objective-guide" class="hidden" aria-live="polite">
-      <span id="objective-arrow">⬆</span>
-      <span><b id="objective-name">下一個寶箱</b><small id="objective-distance"></small></span>
-      <button type="button" id="hint-btn" title="顯示提示 Show hint" aria-label="顯示最近寶箱提示 Show nearest chest hint">💡</button>
+        <div id="quest-banner" class="hidden" aria-live="polite"></div>
+        <div id="mp-hud-card" class="hidden" aria-live="polite">
+          <div class="mp-hud-head">
+            <b id="mp-room-label">👯 房號 DG88</b>
+            <div class="mp-emotes">
+              <button type="button" class="emote-btn" data-emote="👋" title="揮手 Wave">👋</button>
+              <button type="button" class="emote-btn" data-emote="🎉" title="歡呼 Cheer">🎉</button>
+              <button type="button" class="emote-btn" data-emote="💡" title="發現寶箱 Hint">💡</button>
+            </div>
+          </div>
+          <div id="mp-peer-list"></div>
+        </div>
+
+      </div>
+      <div id="hud-navigation">
+        <button type="button" id="minimap-btn" aria-label="開啟香港地圖 Open Hong Kong map" title="開啟香港地圖 Open Hong Kong map (M)">
+          <canvas id="minimap" width="180" height="180" aria-hidden="true"></canvas>
+        </button>
+        <div id="objective-guide" class="hidden">
+          <span id="objective-arrow">⬆</span>
+          <span><b id="objective-name">下一個寶箱</b><small id="objective-distance"></small></span>
+          <button type="button" id="hint-btn" title="顯示提示 Show hint" aria-label="顯示最近寶箱提示 Show nearest chest hint" aria-describedby="objective-name objective-distance">💡</button>
+        </div>
+        <div id="keepsake">
+          <button type="button" id="stamp-btn" title="印章簿 Stamp book" aria-label="打開印章簿 Open stamp book">🎫 0/6</button>
+          <button type="button" id="album-btn" title="相片簿 Photo album" aria-label="打開相片簿 Open photo album">📷 0</button>
+          <div id="album-thumbs"></div>
+        </div>
+        <div id="cam-controls" role="group" aria-label="鏡頭控制 Camera Controls">
+          <button type="button" id="cam-left-btn" title="鏡頭左轉 Rotate camera left" aria-label="鏡頭左轉 Rotate camera left">↺</button>
+          <button type="button" id="cam-mode-btn" title="切換鏡頭高度與距離 Switch camera view" aria-label="切換鏡頭視角 Switch camera view">🎥 街景</button>
+          <button type="button" id="cam-right-btn" title="鏡頭右轉 Rotate camera right" aria-label="鏡頭右轉 Rotate camera right">↻</button>
+        </div>
+
+      </div>
+      <div id="toast" class="hidden" role="status"></div>
     </div>
     <div id="tutorial-card" class="hidden" aria-live="polite">
       <span id="tutorial-progress">1 / 3</span>
@@ -146,28 +169,15 @@
       <small id="tutorial-text">用 WASD、方向鍵或畫面搖桿移動。</small>
       <button type="button" id="tutorial-skip">跳過 Skip</button>
     </div>
-    <div id="interact-prompt" class="hidden">
-      <span class="key-cap">E</span> 開寶箱 Open Chest!
-    </div>
-    <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+    <button type="button" id="interact-prompt" class="hidden">
+      <span class="key-cap" aria-hidden="true">E</span> 開寶箱 Open Chest!
+    </button>
     <div id="score-pops" aria-hidden="true"></div>
     <div id="confetti" aria-hidden="true"></div>
     <div id="screen-reader-announcer" class="sr-only" role="status" aria-live="assertive"></div>
-    <div id="quest-banner" class="hidden" aria-live="polite"></div>
-    <div id="keepsake">
-      <button type="button" id="stamp-btn" title="印章簿 Stamp book" aria-label="打開印章簿 Open stamp book">🎫 0/6</button>
-      <button type="button" id="album-btn" title="相片簿 Photo album" aria-label="打開相片簿 Open photo album">📷 0</button>
-      <div id="album-thumbs"></div>
-    </div>
-    <div id="cam-controls" role="group" aria-label="鏡頭控制 Camera Controls">
-      <button type="button" id="cam-left-btn" title="鏡頭左轉 Rotate camera left" aria-label="鏡頭左轉 Rotate camera left">↺</button>
-      <button type="button" id="cam-mode-btn" title="切換鏡頭高度與距離 Switch camera view" aria-label="切換鏡頭視角 Switch camera view">🎥 街景</button>
-      <button type="button" id="cam-right-btn" title="鏡頭右轉 Rotate camera right" aria-label="鏡頭右轉 Rotate camera right">↻</button>
-    </div>
-
     <!-- mobile controls -->
-    <div id="joystick-zone">
-      <div id="joystick-base"><div id="joystick-knob"></div></div>
+    <div id="joystick-zone" aria-hidden="true">
+      <div id="joystick-base"><div id="joystick-knob">✥</div></div>
     </div>
     <button type="button" id="action-btn" class="hidden" aria-label="互動 Interact">🎁</button>
   </div>
@@ -279,22 +289,104 @@
   <!-- ============ MTR STATION CHOOSER ============ -->
   <div id="mtr-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mtr-modal-title">
     <div class="mtr-card">
-      <h2 id="mtr-modal-title" class="pixel-zh">🚇 港鐵路線圖 · 選擇目的地車站<br><small>Choose MTR Destination (Includes Central HK Island!)</small></h2>
-      <p id="mtr-current-label" class="mtr-current-label">📍 現時車站：佐敦站 Jordan</p>
-      <div id="mtr-station-list" class="mtr-station-list" role="group" aria-labelledby="mtr-modal-title"></div>
-      <button type="button" id="mtr-close-btn" class="secondary-btn">取消留喺本站 Stay Here</button>
+      <div id="mtr-chooser">
+        <h2 id="mtr-modal-title" class="pixel-zh">🚇 港鐵荃灣綫：選擇目的地<br><small>Tsuen Wan Line · Choose your stop</small></h2>
+        <p id="mtr-current-label" class="mtr-current-label">📍 現時車站：佐敦站 Jordan</p>
+        <div id="mtr-station-list" class="mtr-station-list" role="group" aria-labelledby="mtr-modal-title"></div>
+        <button type="button" id="mtr-close-btn" class="secondary-btn">取消留喺本站 Stay Here</button>
+      </div>
+      <section id="mtr-ride" class="mtr-ride hidden" aria-labelledby="mtr-ride-title">
+        <header class="mtr-ride-heading">
+          <div>
+            <span class="mtr-ride-serial" data-mtr-eyebrow></span>
+            <h2 id="mtr-ride-title" data-mtr-title></h2>
+          </div>
+          <span class="mtr-ride-line" data-mtr-line></span>
+        </header>
+        <div class="mtr-ride-trip">
+          <strong data-mtr-from></strong><span aria-hidden="true">→</span><strong data-mtr-to></strong>
+        </div>
+        <ol class="mtr-ride-route" data-mtr-route></ol>
+        <div class="mtr-ride-scene" aria-hidden="true">
+          <div class="mtr-ride-tiles"></div>
+          <div class="mtr-ride-tunnel"></div>
+          <div class="mtr-ride-sign"><i></i><b data-mtr-station></b><span data-mtr-platform></span></div>
+          <div class="mtr-ride-train">
+            <div class="mtr-ride-window mtr-ride-window-left"><i></i></div>
+            <div class="mtr-ride-entrance">
+              <div class="mtr-ride-cabin"><i></i><b></b><span></span></div>
+              <div class="mtr-ride-door mtr-ride-door-left"><i></i></div>
+              <div class="mtr-ride-door mtr-ride-door-right"><i></i></div>
+            </div>
+            <div class="mtr-ride-window mtr-ride-window-right"><i></i></div>
+            <div class="mtr-ride-skirt"></div>
+          </div>
+          <div class="mtr-ride-floor"></div>
+        </div>
+        <p class="mtr-ride-caption">
+          <strong data-mtr-status role="status" aria-live="polite" aria-atomic="true"></strong>
+          <span data-mtr-next></span>
+        </p>
+        <div class="mtr-ride-controls">
+          <button type="button" class="mtr-ride-skip" data-mtr-skip></button>
+          <button type="button" data-mtr-sound></button>
+          <button type="button" data-mtr-cancel></button>
+        </div>
+      </section>
     </div>
   </div>
 
   <!-- ============ MINI-GAMES ARCADE ============ -->
-  <div id="minigame-screen" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="minigame-title">
+  <div id="minigame-screen" class="overlay hidden" role="dialog" aria-modal="true"
+       aria-labelledby="minigame-title" aria-describedby="minigame-sub">
     <div class="minigame-card">
-      <h2 id="minigame-title" class="pixel-zh">🕹️ 香江街機小遊戲中心 · HK Arcade</h2>
-      <p id="minigame-sub" class="minigame-sub">挑戰女拔手鈴節奏大合奏、旺角小食狂熱、天星小輪衝浪或霓虹快拍神探！</p>
-      <div id="minigame-stage"></div>
-      <div id="minigame-status" class="minigame-status" role="status" aria-live="polite"></div>
-      <button type="button" id="minigame-close-btn" class="big-btn">返回街頭 Back to Street</button>
+      <header class="arcade-heading">
+        <h2 id="minigame-title" class="pixel-zh">🕹️ 香江街機小遊戲中心 · HK Arcade</h2>
+        <p id="minigame-sub" class="minigame-sub">揀一款香港小遊戲。 · Choose a Hong Kong arcade game.</p>
+      </header>
+      <div class="arcade-content" data-dialog-scroll>
+        <div id="minigame-stage" data-dialog-refresh-focus></div>
+      </div>
+      <footer class="arcade-footer">
+        <div id="minigame-status" class="minigame-status" role="status" aria-live="polite" aria-atomic="true"></div>
+        <button type="button" id="minigame-close-btn" class="big-btn" aria-keyshortcuts="Escape">返回街頭 Back to Street</button>
+      </footer>
     </div>
+  </div>
+
+
+  <!-- ============ STAR FERRY CROSSING ============ -->
+  <div id="ferry-screen" class="overlay hidden" role="dialog" aria-modal="true"
+       aria-labelledby="ferry-title" aria-describedby="ferry-route ferry-status">
+    <article class="sf-ticket">
+      <header class="sf-head">
+        <span class="sf-insignia" aria-hidden="true">
+          <svg viewBox="0 0 32 32" focusable="false">
+            <path fill="currentColor" d="M16 3.5l2.6 8.8 9.4.15-7.6 5.65 2.8 9-7.2-5.4-7.2 5.4 2.8-9L4 12.45l9.4-.15z"/>
+            <path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M3 27q3-2 5 0m16 0q3-2 5 0"/>
+          </svg>
+        </span>
+        <div>
+          <p class="sf-kicker" data-ferry-subtitle></p>
+          <h2 id="ferry-title" class="sf-title" data-ferry-title></h2>
+        </div>
+        <span class="sf-ticket-mark" aria-hidden="true">TST / PIER 07</span>
+      </header>
+      <div id="ferry-route" class="sf-route">
+        <p data-ferry-origin></p><span class="sf-route-arrow" aria-hidden="true">➜</span><p data-ferry-destination></p>
+      </div>
+      <div class="sf-scene" aria-hidden="true"></div>
+      <div class="sf-journey">
+        <div class="sf-steps" aria-hidden="true">
+          <span data-ferry-step="boarding">1</span><span data-ferry-step="sailing">2</span><span data-ferry-step="docking">3</span>
+        </div>
+        <p id="ferry-status" data-ferry-status role="status" aria-live="polite" aria-atomic="true"></p>
+      </div>
+      <footer class="sf-footer">
+        <p data-ferry-note hidden></p>
+        <button class="sf-skip" type="button" data-ferry-skip aria-keyshortcuts="Escape"></button>
+      </footer>
+    </article>
   </div>
 
   <!-- ============ VICTORY ============ -->

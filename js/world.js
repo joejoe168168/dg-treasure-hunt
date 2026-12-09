@@ -32,6 +32,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addLandmarks, addSign, addHkStreetSign, signTexture, SIGN_DUAL_GEO, loadHeroGlb, loadGlbTemplate, LANDMARK_ZONES } from './landmarks.js';
 import { LOW_FX, pointLight } from './quality.js';
 import { UpdateScheduler } from './systems/update-scheduler.js';
+import { createStarFerryExterior, crossingGeometry, createHongKongRidge, createPeakTowerExterior } from './art/hk-landmark-models.js';
+import { createTempleStreetGate, createStreetMarket, MARKET_PITCHES } from './art/heritage-streets.js';
 
 export const MAP = {
   minX: -108, maxX: 96,
@@ -397,7 +399,7 @@ function makeWorldScaledBox(w, h, d, tileW = 13, tileH = 24) {
 }
 
 // ============================================================
-// Real Hong Kong Street Grid (Mong Kok -> Yau Ma Tei -> Jordan -> TST -> Central)
+// Compressed game street grid, with real street names but no navigation-grade distances.
 // ============================================================
 export const ROADS = [
   // Yau Tsim Mong North-South spines (stopping flush at Salisbury Rd z=104.5!)
@@ -406,6 +408,8 @@ export const ROADS = [
   { name: '漆咸道南/公主道 Chatham',   x: 60,  z: -67,  w: 12,  d: 343, vertical: true },
   { name: '廟街 Temple St',            x: -28, z: -92,  w: 8,   d: 112, vertical: true },
   { name: '通菜街(女人街) Tung Choi',  x: 26,  z: -198, w: 8,   d: 52,  vertical: true },
+  // Reclamation Street is the narrow frontage between the Fruit Market and old theatre.
+  { name: '新填地街 Reclamation St',  x: -82.8,z: -161, w: 2.8, d: 26, vertical: true },
   // Yau Tsim Mong East-West avenues (spanning West Kowloon Xiqu to TST East)
   { name: '亞皆老街 Argyle St (旺角)', x: -3,  z: -216, w: 204, d: 13,  vertical: false },
   { name: '窩打老道 Waterloo Rd',      x: -3,  z: -174, w: 204, d: 12,  vertical: false },
@@ -413,8 +417,11 @@ export const ROADS = [
   { name: '甘肅街 Kansu St',           x: -3,  z: -114, w: 204, d: 11,  vertical: false },
   { name: '佐敦道 Jordan Rd',          x: -3,  z: -80,  w: 204, d: 13,  vertical: false },
   { name: '柯士甸道 Austin Rd',        x: -3,  z: -38,  w: 204, d: 12,  vertical: false },
-  { name: '海防道 Haiphong Rd',        x: -3,  z: 8,    w: 204, d: 10,  vertical: false },
-  { name: '北京道 Peking Rd',          x: -3,  z: 52,   w: 204, d: 10,  vertical: false },
+  // West-side roads end at Canton Road; the east-side streets retain their own names.
+  { name: '海防道 Haiphong Rd',        x: -34, z: 8,   w: 68, d: 10, vertical: false },
+  { name: '金馬倫道 Cameron Rd',       x: 33,  z: 8,   w: 66, d: 10, vertical: false },
+  { name: '北京道 Peking Rd',          x: -34, z: 52,  w: 68, d: 10, vertical: false },
+  { name: '麼地道 Mody Rd',            x: 49.5,z: 52,  w: 99, d: 10, vertical: false },
   { name: '梳士巴利道 Salisbury Rd',   x: -3,  z: 98,   w: 204, d: 13,  vertical: false },
   // Central (Hong Kong Island) avenues
   { name: '民耀街 Man Yiu St',         x: -30, z: 254,  w: 10,  d: 68,  vertical: true },
@@ -425,7 +432,7 @@ export const ROADS = [
 export const FERRY_PIERS = [
   { id: 'tst',      x: -86, z: 109, destX: -42, destZ: 231, name: '尖沙咀天星碼頭 TST Star Ferry Pier', destName: '中環7號碼頭 Central Pier 7' },
   { id: 'central',  x: -42, z: 230, destX: -86, destZ: 108, name: '中環7號碼頭 Central Pier 7', destName: '尖沙咀天星碼頭 TST Pier' },
-  { id: 'tst-prom', x: -34, z: 122, destX: -42, destZ: 231, name: '尖沙咀海濱渡輪站 TST Waterfront Pier', destName: '中環7號碼頭 Central Pier 7' },
+  { id: 'tst-prom', x: -34, z: 122, destX: -42, destZ: 231, name: '海濱遊戲捷徑 Harbour Shortcut', destName: '中環7號碼頭 Central Pier 7' },
 ];
 
 // ------------------------------------------------------------
@@ -1345,49 +1352,20 @@ export function createWorld(scene, renderer = null) {
     }
   }
 
-  // ---------------- Temple Street Night Market (廟街夜市 — Blender 4.2 Paifang Archway!) ----------------
+  // ---------------- Temple Street: real-style red gateway and lamp-lit hawker stalls ----------------
   {
-    const gate = new THREE.Group();
-    const fbGate = new THREE.Group();
-    const fbBeam = new THREE.Mesh(
-      new THREE.BoxGeometry(11.2, 8.2, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xc23434, roughness: 0.55 }),
-    );
-    fbBeam.position.y = 4.1;
-    fbGate.add(fbBeam);
-    gate.add(fbGate);
-    loadHeroGlb('assets/landmarks/temple-paifang/temple-paifang.glb', gate, fbGate);
-    const plaqueMat = new THREE.MeshBasicMaterial({
-      map: signTexture('廟街夜市 TEMPLE ST', '#ffd35c', '#7a1f1f', 40),
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-    });
-    const plaque = new THREE.Mesh(SIGN_DUAL_GEO, plaqueMat);
-    plaque.scale.set(5.8, 1.25, 3.6);
-    plaque.position.set(0, 6.9, 0);
+    const gate = createTempleStreetGate();
+    const plaque = new THREE.Mesh(SIGN_DUAL_GEO, new THREE.MeshBasicMaterial({
+      map: signTexture('廟街 · TEMPLE STREET', '#f0d497', '#574033', 42),
+    }));
+    plaque.scale.set(5.2, 0.46, 4.42);
+    plaque.position.set(0, 5.67, 0);
     gate.add(plaque);
     gate.position.set(-28, 0, -44);
-    scene.add(gate);
+    scene.add(gate, createStreetMarket('temple'));
     addCollider(-32.5, -44, 1.2, 1.2);
     addCollider(-23.5, -44, 1.2, 1.2);
-
-    const canopyColors = [0xc94f4f, 0x2f8e52, 0xd89c2e, 0x3c68c4];
-    for (let i = 0; i < 10; i++) {
-      const z = -104 + i * 6.0;
-      const stall = new THREE.Group();
-      const table = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 2),
-        new THREE.MeshStandardMaterial({ color: 0x7a5a3a }));
-      table.position.y = 0.5; table.castShadow = true; stall.add(table);
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 2.6),
-        new THREE.MeshStandardMaterial({ color: canopyColors[i % 4], roughness: 0.7 }));
-      canopy.position.y = 2.4; stall.add(canopy);
-      const goods = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 1.5),
-        new THREE.MeshBasicMaterial({ color: [0xffd35c, 0xff8fb6, 0x7dffb2][i % 3] }));
-      goods.position.y = 1.2; stall.add(goods);
-      const sx = i % 2 === 0 ? -33.2 : -22.8;
-      stall.position.set(sx, 0, z);
-      scene.add(stall);
-      addCollider(sx, z, 3.4, 2.4, true);
-    }
+    for (const { x, z, w, d } of MARKET_PITCHES.temple) addCollider(x, z, w, d, true);
   }
 
   // ---------------- Add All 4-District Blender GLB & HK Landmarks ----------------
@@ -1446,30 +1424,16 @@ export function createWorld(scene, renderer = null) {
       wPos.needsUpdate = true;
     });
 
-    // ---------------- 3D VICTORIA PEAK (太平山 + 凌霄閣) & LION ROCK (獅子山) ----------------
-    const peakMat = new THREE.MeshStandardMaterial({ color: 0x29613e, roughness: 0.94 });
-    const peakDark = new THREE.MeshStandardMaterial({ color: 0x1f4c33, roughness: 0.95 });
-    const ridgeSpecs = [
-      [-95, 340, 68, 74, peakMat],
-      [-32, 348, 84, 110, peakMat],  // Victoria Peak (552m!)
-      [35,  345, 76, 88, peakDark],  // Mount Cameron / Jardine's Lookout
-      [105, 338, 70, 68, peakMat],
-      [-48, -294, 78, 74, peakDark], // Beacon Hill north of Mong Kok!
-      [32,  -298, 74, 92, peakMat],  // Lion Rock silhouette!
-    ];
-    for (const [mx, mz, rad, mh, mMat] of ridgeSpecs) {
-      const mtn = new THREE.Mesh(new THREE.ConeGeometry(rad, mh, 12), mMat);
-      mtn.scale.set(1.35, 1, 0.65);
-      mtn.position.set(mx, mh * 0.45 - 4, mz);
-      scene.add(mtn);
-    }
-    const peakTower = new THREE.Group();
-    const wok = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.5, 3.2, 4.8, 14),
-      new THREE.MeshStandardMaterial({ color: 0xe6dfd2, emissive: 0x5c4220, emissiveIntensity: 0.45 }));
-    peakTower.add(wok);
-    peakTower.position.set(-32, 98, 338);
-    scene.add(peakTower);
+    // Recognisable harbour and Kowloon silhouettes instead of individual green cones.
+    const islandRidge = createHongKongRidge('island');
+    islandRidge.position.z = 330;
+    const lionRock = createHongKongRidge('kowloon');
+    lionRock.position.z = -295;
+    const peakTower = createPeakTowerExterior();
+    // The Peak Tower sits in the Victoria Gap saddle, not on the highest summit.
+    peakTower.position.set(-20, 74, 338);
+    for (const mesh of peakTower.children) mesh.castShadow = false; // distant backdrop
+    scene.add(islandRidge, lionRock, peakTower);
 
     // Dense Central Financial Skyline Backing Towers (One IFC, Exchange Sq, Cheung Kong Center, AIA)
     const hkSkylineMat = new THREE.MeshStandardMaterial({
@@ -1513,25 +1477,17 @@ export function createWorld(scene, renderer = null) {
       });
     });
 
-    // Iconic Green-and-White Star Ferry cruising Victoria Harbour
-    const ferry = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.5, 3.1), new THREE.MeshStandardMaterial({ color: 0x1b6340, roughness: 0.5 }));
-    hull.position.y = 0.75;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.4, 2.7), new THREE.MeshStandardMaterial({ color: 0xf7f4ea, roughness: 0.5 }));
-    deck.position.y = 2.15;
-    const upperRoof = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.26, 2.8), new THREE.MeshStandardMaterial({ color: 0x1b6340, roughness: 0.5 }));
-    upperRoof.position.y = 2.95;
-    const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.5, 8), new THREE.MeshStandardMaterial({ color: 0xe6b84c }));
-    funnel.position.y = 3.6;
-    ferry.add(hull, deck, upperRoof, funnel);
-    ferry.position.set(-60, 0, 172);
+    // The double-ended ferry makes a compressed harbour crossing between the
+    // two shores instead of circling mid-water. Player travel anchors stay unchanged.
+    const ferry = createStarFerryExterior();
+    ferry.position.set(-64, 0, 173.5);
     scene.add(ferry);
     world.starFerryBoat = ferry;
     world.systems.add('decorative', (_dt, t) => {
-      ferry.position.x = -20 + Math.sin(t * 0.08) * 65;
-      ferry.position.z = 172 + Math.cos(t * 0.08) * 24;
-      ferry.position.y = Math.sin(t * 1.2) * 0.14;
-      ferry.rotation.y = Math.atan2(Math.cos(t * 0.08) * 65, -Math.sin(t * 0.08) * 24) + Math.PI / 2;
+      const leg = t * 0.092 - Math.PI / 2;
+      const s = Math.sin(leg), c = Math.cos(leg);
+      ferry.position.set(-64 + s * 22 + c * 4.1, Math.sin(t * 1.2) * 0.11, 173.5 + s * 34 - c * 2.65);
+      ferry.rotation.y = -Math.atan2(c * 34 + s * 2.65, c * 22 - s * 4.1);
     });
 
     // Red-Sail Dukling Junk Boat (鴨靈號)
@@ -1616,57 +1572,60 @@ export function createWorld(scene, renderer = null) {
     world.vehicles.push({ group: v, hitR: r.hitR });
   });
 
-  // ---------------- Zero-Flicker Merged HK Zebra / Studded Crossings (y = 0.032m + polygonOffset!) ----------------
+  // ---------------- HK signal-controlled (yellow) and zebra (white) road markings ----------------
   {
-    const zebraTex = (() => {
+    // Keep the road visible between stripes, including at night. A cut-out
+    // texture renders without a dark rectangle masking the base asphalt.
+    function crossingMaterial(signal) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 128;
       const g = c.getContext('2d');
-      g.fillStyle = '#2d323b'; g.fillRect(0, 0, 256, 128);
-      g.fillStyle = '#f2f3ee';
-      for (let x = 8; x < 256; x += 36) g.fillRect(x, 10, 20, 108);
-      //HK yellow tactile kerb blister strips at ends
-      g.fillStyle = '#eab93b';
-      g.fillRect(0, 0, 6, 128);
-      g.fillRect(250, 0, 6, 128);
-      const t = new THREE.CanvasTexture(c);
-      t.anisotropy = MAX_ANISO;
-      t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    })();
-    const zebraM = new THREE.MeshStandardMaterial({
-      map: zebraTex,
-      roughness: 0.88,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-    tintables.roads.push(zebraM);
+      g.fillStyle = signal ? '#e7b938' : '#f3f1e9';
+      for (let x = 7; x < 247; x += 24) g.fillRect(x, 12, 12, 104);
+      if (signal) {
+        g.fillStyle = '#d6d3c6';
+        for (let x = 9; x < 251; x += 12) {
+          g.fillRect(x, 3, 3, 4);
+          g.fillRect(x, 121, 3, 4);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = MAX_ANISO;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const material = new THREE.MeshStandardMaterial({
+        map: tex, alphaTest: 0.42, roughness: 0.88,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      tintables.roads.push(material);
+      return material;
+    }
 
+    // True flags match the lamp-equipped crossings below. Positions identify
+    // the game's crossing types, not the type at a real-world intersection.
     const crossings = [
       [0, -225, 15.6, 4], [0, -206.5, 15.6, 4],
       [0, -182.5, 15.6, 4], [0, -165.5, 15.6, 4],
       [0, -140, 15.6, 4], [0, -121.5, 15.6, 4],
-      [0, -89.5, 15.6, 4], [0, -70.5, 15.6, 4],
+      [0, -89.5, 15.6, 4, true], [0, -70.5, 15.6, 4, true],
       [0, -47, 15.6, 4], [0, -29, 15.6, 4],
-      [0, 0, 15.6, 4], [0, 16, 15.6, 4],
-      [0, 44, 15.6, 4], [0, 60, 15.6, 4],
-      [0, 88.5, 15.6, 4],
-      [34, -80, 4, 12.6],  // DGJS School Crossing on Jordan Road!
+      [0, 0, 15.6, 4, true], [0, 16, 15.6, 4, true],
+      [0, 44, 15.6, 4], [0, 60, 15.6, 4, true],
+      [0, 88.5, 15.6, 4, true],
+      [34, -80, 4, 12.6, true],  // DGJS plaza crossing.
       [-62, 88.5, 11.6, 4], [-62, 16, 11.6, 4], [-62, -52, 11.6, 4], [-62, -135, 11.6, 4],
       [-28, -80, 4, 12.6],
       [-8, 246, 4, 12.6], [32, 246, 4, 12.6],
     ];
-    const zGeos = crossings.map(([cx, cz, cw, cd]) => {
-      const g = new THREE.PlaneGeometry(cw, cd);
-      if (cd > cw) g.rotateZ(Math.PI / 2);
-      g.rotateX(-Math.PI / 2);
-      g.translate(cx, 0.032, cz);
-      return g;
-    });
-    const zMesh = new THREE.Mesh(mergeGeometries(zGeos, false), zebraM);
-    zMesh.receiveShadow = true;
-    scene.add(zMesh);
+    for (const signal of [false, true]) {
+      const stripes = crossings.filter(([, , , , lit]) => Boolean(lit) === signal)
+        .map(([x, z, width, depth]) => crossingGeometry(x, z, width, depth));
+      const geometry = mergeGeometries(stripes, false);
+      for (const stripe of stripes) stripe.dispose();
+      const mesh = new THREE.Mesh(geometry, crossingMaterial(signal));
+      mesh.name = signal ? 'hk-signal-crossings' : 'hk-zebra-crossings';
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
   }
 
   // ---------------- Merged Raised HK Red-Brick Sidewalks & Granite Kerbs (1 Draw Call!) ----------------
@@ -1715,7 +1674,10 @@ export function createWorld(scene, renderer = null) {
     const poleM = new THREE.MeshStandardMaterial({ color: 0x3c4150, roughness: 0.6 });
     const redM = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
     const grnM = new THREE.MeshBasicMaterial({ color: 0x144528 });
-    for (const [px, pz] of [[8.6, -89.5], [-8.6, -70.5], [8.6, 0], [-8.6, 16], [8.6, 60], [-8.6, 88.5], [31, -73]]) {
+    for (const [px, pz, yaw] of [
+      [8.6, -89.5], [-8.6, -70.5], [8.6, 0], [-8.6, 16], [8.6, 60], [-8.6, 88.5],
+      [31, -73, Math.PI], [37, -87, 0],
+    ]) {
       const g = new THREE.Group();
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.6, 8), poleM);
       pole.position.y = 1.35; g.add(pole);
@@ -1726,7 +1688,7 @@ export function createWorld(scene, renderer = null) {
       const grn = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.24), grnM);
       grn.position.set(0, 2.83, 0.17);
       g.add(red, grn);
-      g.rotation.y = px > 0 ? -Math.PI / 2 : Math.PI / 2;
+      g.rotation.y = yaw ?? (px > 0 ? -Math.PI / 2 : Math.PI / 2);
       g.position.set(px, 0, pz);
       scene.add(g);
     }
@@ -1782,24 +1744,6 @@ export function createWorld(scene, renderer = null) {
     scene.add(tblInst, stInst);
   }
 
-  // Red Lanterns strung over Temple Street
-  {
-    const lanternM = new THREE.MeshBasicMaterial({ color: 0xff4636 });
-    const lanterns = [];
-    for (const lz of [-48, -66, -84, -102]) {
-      for (let i = 0; i < 3; i++) {
-        const g = new THREE.Group();
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), lanternM);
-        ball.scale.y = 0.82; g.add(ball);
-        g.position.set(-31 + i * 3, 7.0, lz);
-        scene.add(g);
-        lanterns.push({ g, ph: i * 2 + lz });
-      }
-    }
-    world.systems.add('decorative', (_dt, t) => {
-      for (const { g, ph } of lanterns) g.rotation.z = Math.sin(t * 1.3 + ph) * 0.18;
-    });
-  }
 
   // Sightseeing Helicopter over Victoria Harbour
   {
@@ -1925,7 +1869,7 @@ export const CHEST_SPOTS = [
   { x: -18,  z: 8,    hint: '九龍清真寺 Kowloon Mosque', district: 'tst' },
   { x: -28,  z: -60,  hint: '廟街夜市 Temple St Night Market', district: 'jordan' },
   { x: -52,  z: -127, hint: '舊油麻地警署 Yau Ma Tei Police', district: 'ymt' },
-  { x: -72,  z: -115, hint: '油麻地果欄 Yau Ma Tei Fruit Market', district: 'ymt' },
+  { x: -72,  z: -115, hint: '油麻地果欄線索 Yau Ma Tei Market Trail', district: 'ymt' },
   { x: -11,  z: -194, hint: '旺角朗豪坊 Langham Place', district: 'mk' },
   { x: 26,   z: -192, hint: '旺角女人街 Ladies\' Market', district: 'mk' },
   { x: -42,  z: 235,  hint: '中環天星碼頭 Central Pier 7', district: 'central' },

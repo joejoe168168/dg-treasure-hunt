@@ -8,7 +8,7 @@ import {
   createWorld, CHEST_SPOTS, STAR_SPOTS, GIFT_SPOTS, FOOD_STALLS, NPC_SPOTS, ROADS, MAP, FERRY_PIERS,
 } from './world.js';
 import { resetQuestionPool, recordQuestionResult, loadTopicMastery, CATEGORIES, DIFFICULTIES } from './questions.js';
-import { sfx, startBgm, toggleBgm, setMusicVolume, setEffectsVolume, stopAudio } from './audio.js';
+import { sfx, startBgm, toggleBgm, setMusicVolume, setEffectsVolume, stopAudio, playFerrySound } from './audio.js';
 import { IS_TOUCH, LOW_FX, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -17,7 +17,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   saveScore, loadBoard, renderBoard, fetchRemoteBoard, submitScore,
 } from './leaderboard.js';
-import { InputController, INPUT_ACTIONS } from './systems/input-controller.js';
+import { InputController, INPUT_ACTIONS, isGameShortcut } from './systems/input-controller.js';
+import { drawingPixelRatio } from './app/viewport.js';
 import { InteractionSystem } from './systems/interaction-system.js';
 import { GAME_CONFIG, STORAGE_KEYS } from './app/config.js';
 import { createGameState } from './app/game-state.js';
@@ -37,6 +38,8 @@ import { disposeObject3D } from './systems/three-dispose.js';
 import { MiniGameManager } from './systems/minigames.js';
 import { MultiplayerSystem } from './systems/multiplayer-system.js';
 import { applyLanguageCopy } from './ui/i18n.js';
+import { MtrRide, mtrRoute, mtrCopy, mtrStation, mtrStopName } from './ui/mtr-ride.js';
+import { FerryRide } from './ferry-ride.js';
 
 // ---------------- DOM ----------------
 const $ = id => document.getElementById(id);
@@ -47,7 +50,10 @@ const victoryScreen = $('victory-screen');
 const nameInput = $('player-name'), startBtn = $('start-btn');
 const isTouch = IS_TOUCH;
 const tutorialCard = $('tutorial-card');
-const dialogAccessibility = new DialogAccessibility(document);
+const dialogAccessibility = new DialogAccessibility(document, {
+  allowInitialTextFocus: !isTouch,
+  fallbackFocus: canvas,
+});
 const hudView = new GameHud({ document, isTouch, map: MAP, roads: ROADS });
 const interactPrompt = hudView.interactPrompt, actionBtn = hudView.actionButton;
 const quizView = new QuizView({
@@ -66,8 +72,6 @@ const renderer = new THREE.WebGLRenderer({
   preserveDrawingBuffer: false, stencil: false,
 });
 let rendererPreset = chooseQualityPreset(renderer, QUALITY_PREFERENCE);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, rendererPreset.pixelRatio));
-renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = rendererPreset.shadows;
 renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -77,15 +81,7 @@ renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
 // Tighter near/far ratio (0.6..540 instead of 0.1..700 = 8x better 24-bit depth buffer precision!)
 // completely prevents distant road/sidewalk/crosswalk shimmer & z-fighting on iPhone GPUs.
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.6, 540);
-function syncViewportCamera() {
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  camera.aspect = aspect;
-  // Wider FOV on narrow portrait phones so streets and landmarks frame comfortably
-  camera.fov = aspect < 0.72 ? 68 : aspect < 1.0 ? 60 : 55;
-  camera.updateProjectionMatrix();
-}
-syncViewportCamera();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.6, 540);
 
 const glRendererInfo = (() => {
   try {
@@ -102,22 +98,57 @@ function syncPostProcessing(preset) {
     if (!composer) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(
-        new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.55, 0.86));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.36, 0.55, 0.86));
       composer.addPass(new OutputPass());
     }
   } else if (composer) {
+    for (const pass of composer.passes) pass.dispose?.();
     composer.dispose();
     composer = null;
   }
 }
-syncPostProcessing(rendererPreset);
 
+let lastViewport = {};
+function syncViewport() {
+  const width = canvas.clientWidth || Math.max(1, window.innerWidth);
+  const height = canvas.clientHeight || Math.max(1, window.innerHeight);
+  const pixelRatio = drawingPixelRatio(width, height, window.devicePixelRatio, rendererPreset, {
+    touch: isTouch,
+    software: softwareGL,
+  });
+  if (lastViewport.width === width && lastViewport.height === height &&
+      lastViewport.pixelRatio === pixelRatio && lastViewport.composer === composer) return;
+
+  camera.aspect = width / height;
+  camera.fov = camera.aspect < 0.72 ? 68 : camera.aspect < 1 ? 60 : 55;
+  camera.updateProjectionMatrix();
+  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height, false); // CSS owns the viewport; only resize the drawing buffer.
+  if (composer) {
+    if (lastViewport.pixelRatio !== pixelRatio || lastViewport.composer !== composer) composer.setPixelRatio(pixelRatio);
+    composer.setSize(width, height);
+  }
+  lastViewport = { width, height, pixelRatio, composer };
+}
+syncPostProcessing(rendererPreset);
+syncViewport();
+
+let resizeFrame = 0;
 window.addEventListener('resize', () => {
-  syncViewportCamera();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer?.setSize(window.innerWidth, window.innerHeight);
+  if (resizeFrame) return;
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0;
+    syncViewport();
+  });
 });
+function syncVisibleDialogHeight() {
+  // On browsers that overlay the on-screen keyboard, keep dialog controls reachable.
+  const viewport = window.visualViewport;
+  const height = viewport && Math.abs(viewport.scale - 1) < .01 ? `${viewport.height}px` : '';
+  document.documentElement.style.setProperty('--visual-dialog-height', height);
+}
+window.visualViewport?.addEventListener('resize', syncVisibleDialogHeight);
+syncVisibleDialogHeight();
 
 const gpuCapabilities = rendererCapabilities(renderer);
 document.documentElement.dataset.qualityRuntime = rendererPreset.name;
@@ -226,7 +257,7 @@ const CHEST_GOLD_M = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness
 const CHEST_BASE_G = new THREE.BoxGeometry(1.1, 0.65, 0.75);
 const CHEST_LID_G  = new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10, 1, false, 0, Math.PI);
 const CHEST_LOCK_G = new THREE.BoxGeometry(1.14, 0.12, 0.79);
-const CHEST_BEACON_G = new THREE.CylinderGeometry(0.5, 0.9, 14, 12, 1, true);
+const CHEST_BEACON_G = new THREE.CylinderGeometry(0.5, 0.9, 5, 12, 1, true);
 function makeChest() {
   const g = new THREE.Group();
   const base = new THREE.Mesh(CHEST_BASE_G, CHEST_WOOD_M);
@@ -244,10 +275,10 @@ function makeChest() {
   const beacon = new THREE.Mesh(
     CHEST_BEACON_G,
     new THREE.MeshBasicMaterial({
-      color: 0xffd35c, transparent: true, opacity: 0.16,
+      color: 0xffd35c, transparent: true, opacity: 0.057,
       side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     }));
-  beacon.position.y = 7;
+  beacon.position.y = 2.5;
   g.add(beacon);
 
   const glow = pointLight(0xffc83c, 8, 12, 1.8);
@@ -505,44 +536,62 @@ const MTR_STATIONS = [
   { x: 12.8, z: -202,  spawnX: 9.6,   spawnZ: -202,  name: '旺角 Mong Kok',        sub: '朗豪坊 · 女人街 · 波鞋街', isHarbour: false },
 ];
 const MTR_DISPLAY_ORDER = [4, 3, 0, 1, 2];
-const fadeEl = document.createElement('div');
-fadeEl.style.cssText =
-  'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:40;';
-document.body.appendChild(fadeEl);
+
 
 let mtrBusy = false;
-function rideMtrTo(destIdx) {
-  if (mtrBusy || destIdx == null || !MTR_STATIONS[destIdx]) return;
-  $('mtr-screen')?.classList.add('hidden');
-  refreshModalState();
+const mtrRide = new MtrRide($('mtr-ride'));
+
+function nearestMtrStation() {
+  let closest = 0, distance = Infinity;
+  for (const [index, station] of MTR_STATIONS.entries()) {
+    const next = Math.hypot(station.x - girl.position.x, station.z - girl.position.z);
+    if (next < distance) { distance = next; closest = index; }
+  }
+  return closest;
+}
+
+async function rideMtrTo(destIdx, fromIdx = nearestMtrStation()) {
+  if (mtrBusy || ferryBusy || state.phase !== 'play' ||
+      !mtrRoute(fromIdx, destIdx).length ||
+      (modalOverlayOpen && $('mtr-screen').classList.contains('hidden'))) return;
   mtrBusy = true;
   const dest = MTR_STATIONS[destIdx];
-  sfx.whoosh();
-  fadeEl.style.opacity = '1';
-  setTimeout(() => {
+  try {
+    setKeepsakeOpen('mtr', true);
+    $('mtr-chooser').classList.add('hidden');
+    const arrived = await mtrRide.play({
+      from: fromIdx, to: destIdx, language: settings.language,
+      volume: settings.effectsVolume, reducedMotion: settings.reducedMotion,
+    });
+    if (!arrived || state.phase !== 'play') return;
     girl.position.set(dest.spawnX, 0, dest.spawnZ);
+    state.nearMtr = null;
     state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
     if (!settings.fixedCamera) {
       cameraOrbit.yaw = dest.isHarbour ? 0 : (destIdx === 0 ? Math.PI * 0.5 : 0);
     }
     camera.position.copy(girl.position).add(CAM_OFFSET);
-    fadeEl.style.opacity = '0';
-    toast(`🚇 港鐵已抵達：${dest.name}站！Mind the gap!`, 3200);
+    const name = mtrStopName(mtrStation(destIdx), settings.language);
+    const earned = earnStamp('mtr', null, 20);
+    const arrival = settings.language === 'zh-HK' ? '港鐵已抵達：' + name
+      : settings.language === 'en' ? 'Arrived: ' + name : '已抵達 / Arrived: ' + name;
+    const reward = settings.language === 'zh-HK' ? ' · 地鐵達人印章 +20 分'
+      : settings.language === 'en' ? ' · MTR stamp +20' : ' · 地鐵印章 / MTR stamp +20';
+    toast('🚇 ' + arrival + (earned ? reward : ''), 3300);
+  } finally {
     mtrBusy = false;
-    earnStamp('mtr', '🎫 地鐵達人印章GET！(+20 分)', 20);
-  }, 420);
+    setKeepsakeOpen('mtr', false);
+  }
 }
 
 function openMtrModal(fromIdx = state.nearMtr) {
-  if (mtrBusy || fromIdx == null) return;
+  if (mtrBusy || ferryBusy || state.phase !== 'play' || !mtrStation(fromIdx)) return;
   const listEl = $('mtr-station-list');
-  const curEl = $('mtr-current-label');
-  if (!listEl || !$('mtr-screen')) {
-    rideMtrTo((fromIdx + 1) % MTR_STATIONS.length);
-    return;
-  }
-  const cur = MTR_STATIONS[fromIdx];
-  if (curEl && cur) curEl.textContent = `📍 現時車站：${cur.name}`;
+  const language = settings.language;
+  const current = mtrStopName(mtrStation(fromIdx), language);
+  $('mtr-modal-title').textContent = '🚇 ' + mtrCopy('choose', language);
+  $('mtr-current-label').textContent = '📍 ' + mtrCopy('here', language) + ': ' + current;
+  $('mtr-close-btn').textContent = mtrCopy('cancel', language);
   listEl.replaceChildren(...MTR_DISPLAY_ORDER.map((idx) => {
     const st = MTR_STATIONS[idx];
     const isHere = idx === fromIdx;
@@ -551,11 +600,13 @@ function openMtrModal(fromIdx = state.nearMtr) {
     btn.className = 'mtr-dest-btn' + (st.isHarbour ? ' harbour' : '');
     btn.dataset.mtrDest = String(idx);
     btn.disabled = isHere;
+    const label = mtrStopName(mtrStation(idx), language);
+    const action = mtrCopy(isHere ? 'here' : st.isHarbour ? 'cross' : 'ride', language);
     btn.innerHTML =
-      `<span class="mtr-dot"></span>` +
-      `<span class="mtr-info"><b>${st.isHarbour ? '⛴️🚇 ' : '🚇 '}${st.name}</b><small>${st.sub}</small></span>` +
-      `<span class="mtr-tag">${isHere ? '目前所在' : (st.isHarbour ? '過海去港島 →' : '前往乘搭 →')}</span>`;
-    btn.addEventListener('click', () => rideMtrTo(idx));
+      '<span class="mtr-dot" aria-hidden="true"></span>' +
+      '<span class="mtr-info"><b>' + label + '</b><small lang="zh-HK">' + st.sub + '</small></span>' +
+      '<span class="mtr-tag">' + action + (isHere ? '' : ' →') + '</span>';
+    btn.addEventListener('click', () => rideMtrTo(idx, fromIdx));
     return btn;
   }));
   setKeepsakeOpen('mtr', true);
@@ -563,53 +614,39 @@ function openMtrModal(fromIdx = state.nearMtr) {
 }
 
 function rideMtr(destIdx = null) {
-  if (destIdx != null) rideMtrTo(destIdx);
-  else openMtrModal(state.nearMtr);
+  if (destIdx != null) return rideMtrTo(destIdx);
+  openMtrModal(state.nearMtr);
 }
 
 let ferryBusy = false;
-function rideStarFerry(pierIdx = state.nearFerry) {
-  if (ferryBusy || pierIdx == null) return;
+const ferryRide = new FerryRide($('ferry-screen'), playFerrySound);
+function rideStarFerry(pierIdx = state.nearFerry, { viaMap = false } = {}) {
+  if (ferryBusy || mtrBusy || state.phase !== 'play' || modalOverlayOpen || pierIdx == null) return;
   const pier = FERRY_PIERS[pierIdx];
   if (!pier) return;
   ferryBusy = true;
-  sfx.whoosh();
-  toast(`⛴️ 天星小輪啟航！橫渡維多利亞港前往${pier.destName}…`, 2600);
-
-  const goingToCentral = pier.destZ > 180;
-  // Scenic harbour camera glide!
-  if (!settings.reducedMotion && !window.__camLock) {
-    state.ferryGlide = {
-      start: performance.now(),
-      duration: 1350,
-      fromX: girl.position.x,
-      fromZ: girl.position.z,
-      toX: pier.destX,
-      toZ: pier.destZ,
-    };
-    setTimeout(() => {
-      girl.position.set(pier.destX, 0, pier.destZ);
-      girl.rotation.y = goingToCentral ? 0 : Math.PI;
-      if (!settings.fixedCamera) cameraOrbit.yaw = goingToCentral ? 0 : Math.PI;
-      state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
-      camera.position.copy(girl.position).add(CAM_OFFSET);
-      state.ferryGlide = null;
+  state.nearFerry = null;
+  const boarded = ferryRide.start({
+    pierId: pier.id,
+    viaMap,
+    language: settings.language,
+    reducedMotion: settings.reducedMotion,
+    onArrive(landing, firstCrossing) {
+      if (state.phase === 'play') {
+        const facing = pier.id === 'central' ? Math.PI : 0;
+        girl.position.set(pier.destX, 0, pier.destZ);
+        girl.rotation.y = facing;
+        if (!settings.fixedCamera) cameraOrbit.yaw = facing;
+        state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
+        camera.position.copy(girl.position).add(CAM_OFFSET);
+        if (!earnStamp('ferry', firstCrossing, 30)) toast(landing, 3400);
+      }
       ferryBusy = false;
-      earnStamp('ferry', '⛴️ 維港渡輪印章GET！成功搭天星小輪過海 (+30 分)', 30);
-      toast(`⚓ 已抵達${pier.destName}！快啲搵下香港島寶箱啦！`, 3400);
-    }, 1360);
-  } else {
-    fadeEl.style.opacity = '1';
-    setTimeout(() => {
-      girl.position.set(pier.destX, 0, pier.destZ);
-      if (!settings.fixedCamera) cameraOrbit.yaw = goingToCentral ? 0 : Math.PI;
-      state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
-      camera.position.copy(girl.position).add(CAM_OFFSET);
-      fadeEl.style.opacity = '0';
-      ferryBusy = false;
-      earnStamp('ferry', '⛴️ 維港渡輪印章GET！(+30 分)', 30);
-    }, 420);
-  }
+      refreshModalState();
+    },
+  });
+  if (!boarded) { ferryBusy = false; return; }
+  refreshModalState();
 }
 
 // ---------------- Hidden Golden Bauhinia 金紫荊 ----------------
@@ -836,11 +873,11 @@ function updateQuestBanner() {
 }
 
 function refreshModalState() {
-  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'mtr-screen', 'minigame-screen']
+  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'mtr-screen', 'minigame-screen', 'ferry-screen']
     .some(id => !$(id)?.classList.contains('hidden'));
   modalOverlayOpen = anyOpen;
   if (modalOverlayOpen) {
-    input?.resetJoystick();
+    clearPlayInput();
     pauseSessionClock(state);
   } else if (state.phase === 'play') {
     resumeSessionClock(state);
@@ -848,6 +885,11 @@ function refreshModalState() {
 }
 
 function setKeepsakeOpen(which, open) {
+  if (open && mtrBusy && which !== 'mtr') return;
+  if (!open && which === 'mtr') {
+    mtrRide.cancel();
+    $('mtr-chooser').classList.remove('hidden');
+  }
   const screens = {
     album: $('album-screen'),
     stamps: $('stamp-screen'),
@@ -1072,9 +1114,9 @@ function applyQualityLive(qualityPref) {
     ? chooseQualityPreset(renderer, 'auto')
     : (QUALITY_PRESETS[qualityPref] || rendererPreset);
   rendererPreset = nextPreset;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, nextPreset.pixelRatio));
   renderer.shadowMap.enabled = nextPreset.shadows;
   syncPostProcessing(nextPreset);
+  syncViewport();
   document.documentElement.dataset.qualityRuntime = nextPreset.name;
 }
 
@@ -1107,7 +1149,7 @@ const syncRemoteScore = (...args) => settings.onlineScores ? submitScore(...args
 
 // ---------------- First-Session Tutorial ----------------
 const tutorialSteps = [
-  ['先試吓行路 Move around', '用 WASD、方向鍵或畫面搖桿移動。'],
+  ['先試吓行路 Move around', '用 WASD 或方向鍵行路，按住右鍵拖動鏡頭。'],
   ['收集街頭寶物 Collect', '小地圖金點係寶箱；行近金幣、金星、禮物或小食會自動收集。'],
   ['探索及互動 Interact', '行近寶箱、同學、天星碼頭或港鐵站，按 E 或直接點擊互動！'],
 ];
@@ -1119,7 +1161,9 @@ function renderTutorial() {
   }
   $('tutorial-progress').textContent = `${tutorialStep + 1} / ${tutorialSteps.length}`;
   $('tutorial-title').textContent = tutorialSteps[tutorialStep][0];
-  $('tutorial-text').textContent = tutorialSteps[tutorialStep][1];
+  $('tutorial-text').textContent = tutorialStep === 0 && hudView.isTouch
+    ? '拖左下搖桿行路，喺右半邊滑動睇四周。'
+    : tutorialSteps[tutorialStep][1];
   tutorialCard.classList.remove('hidden');
 }
 function beginTutorial() {
@@ -1155,7 +1199,7 @@ function setPaused(paused) {
   if (paused && state.phase !== 'play') return;
   if (!paused && state.phase !== 'paused') return;
   state.phase = paused ? 'paused' : 'play';
-  if (paused) { input?.resetJoystick(); pauseSessionClock(state); renderMasterySummary(); }
+  if (paused) { clearPlayInput(); pauseSessionClock(state); renderMasterySummary(); }
   else resumeSessionClock(state);
   $('settings-screen').classList.toggle('hidden', !paused);
 }
@@ -1259,7 +1303,7 @@ $('camera-reset-btn').addEventListener('click', resetCamera);
 $('album-btn').addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('album', true); });
 $('stamp-btn').addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('stamps', true); });
 $('map-open-btn')?.addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('map', true); });
-$('minimap')?.addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('map', true); });
+$('minimap-btn')?.addEventListener('click', () => { if (state.phase === 'play') setKeepsakeOpen('map', true); });
 $('minigame-open-btn')?.addEventListener('click', () => {
   if (state.phase === 'play') {
     setKeepsakeOpen('album', false);
@@ -1276,7 +1320,7 @@ $('mtr-close-btn')?.addEventListener('click', () => setKeepsakeOpen('mtr', false
 $('map-ferry-btn')?.addEventListener('click', () => {
   setKeepsakeOpen('map', false);
   // Board from Kowloon to Central (0) if currently on Kowloon, or return from Central to TST (1)
-  rideStarFerry(girl.position.z < 173 ? 0 : 1);
+  rideStarFerry(girl.position.z < 173 ? 0 : 1, { viaMap: true });
 });
 
 // Full HK Map waypoint pinning & District Shuttles
@@ -1355,9 +1399,12 @@ const input = new InputController({
     : state.phase === 'play' && !modalOverlayOpen,
 });
 
-window.addEventListener('keydown', (e) => {
+window.addEventListener('keydown', e => {
+  if (!isGameShortcut(e) || e.repeat) return;
   if (e.code === 'KeyM' && state.phase === 'play') {
     const mapHidden = $('map-screen').classList.contains('hidden');
+    if (mapHidden && modalOverlayOpen) return;
+    e.preventDefault();
     setKeepsakeOpen('map', mapHidden);
     return;
   }
@@ -1369,7 +1416,10 @@ window.addEventListener('keydown', (e) => {
     const idx = mapDigits[e.code];
     if (idx != null) {
       const btn = $('quiz-answers')?.children?.[idx];
-      if (btn && !btn.disabled) btn.click();
+      if (btn && !btn.disabled) {
+        e.preventDefault();
+        btn.click();
+      }
     }
   }
 });
@@ -1458,91 +1508,135 @@ function activatePointerTarget(target) {
 const activeTouches = new Map();
 let lastPinchDist = 0;
 let canvasPress = null;
+let orbitPointer = null;
+
+function playfieldAvailable() { return state.phase === 'play' && !modalOverlayOpen; }
+function clearPlayInput() {
+  input.clear();
+  const captured = new Set([...activeTouches.keys(), orbitPointer, canvasPress?.id]);
+  activeTouches.clear();
+  lastPinchDist = 0;
+  orbitPointer = null;
+  canvasPress = null;
+  cameraOrbit.dragging = false;
+  for (const id of captured) {
+    if (id != null && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+  canvas.classList.remove('can-interact');
+  hoverRing.visible = false;
+}
+
+// On a hybrid desktop, switch the on-screen controls only after actual use.
+if (!isTouch) {
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' && e.pointerType !== 'mouse') return;
+    const touch = e.pointerType === 'touch';
+    if (hudView.isTouch === touch) return;
+    hudView.isTouch = touch;
+    document.body.classList.toggle('touch-device', touch);
+    actionBtn.classList.toggle('hidden', !touch || interactPrompt.classList.contains('hidden'));
+    if (!touch) input.resetJoystick();
+    if (state.phase === 'play' && tutorialStep === 0) renderTutorial();
+  }, { capture: true });
+}
+window.addEventListener('blur', clearPlayInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearPlayInput(); });
 canvas.addEventListener('contextmenu', event => event.preventDefault());
 canvas.addEventListener('wheel', event => {
-  if (state.phase !== 'play' || settings.fixedCamera) return;
+  if (!playfieldAvailable() || settings.fixedCamera || event.ctrlKey) return;
   event.preventDefault();
   cameraOrbit.zoom = THREE.MathUtils.clamp(cameraOrbit.zoom + Math.sign(event.deltaY) * 0.08, 0.72, 1.55);
 }, { passive: false });
 canvas.addEventListener('pointerdown', e => {
+  if (!playfieldAvailable()) return;
+  if (e.button === 2 && !settings.fixedCamera && orbitPointer === null && activeTouches.size === 0) {
+    orbitPointer = e.pointerId;
+    cameraOrbit.dragging = true;
+    cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
+    canvasPress = null;
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (e.button !== 0 || orbitPointer !== null) return;
   if (e.pointerType === 'touch') {
     activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activeTouches.size === 2) {
-      const [a, b] = [...activeTouches.values()];
+    canvas.setPointerCapture(e.pointerId);
+    if (activeTouches.size > 1) {
+      // A pinch never becomes a tap as individual fingers are lifted.
+      const [a, b] = activeTouches.values();
       lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
       canvasPress = null;
       return;
     }
-  }
-  if (e.button === 2 && !settings.fixedCamera) {
-    cameraOrbit.dragging = true; cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
-    canvas.setPointerCapture(e.pointerId);
-    return;
-  }
+  } else if (activeTouches.size || canvasPress) return;
   canvasPress = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, id: e.pointerId, touchDragged: false };
 });
-canvas.addEventListener('pointerup', e => {
-  activeTouches.delete(e.pointerId);
-  if (activeTouches.size < 2) lastPinchDist = 0;
-  if (e.button === 2) { cameraOrbit.dragging = false; return; }
-  if (!canvasPress) return;
-  const moved = Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y);
-  const wasDrag = canvasPress.touchDragged || moved > 12;
+
+function finishCanvasPointer(e) {
+  const wasTouch = activeTouches.delete(e.pointerId);
+  if (wasTouch) lastPinchDist = 0;
+  if (e.pointerId === orbitPointer) {
+    cameraOrbit.dragging = false;
+    orbitPointer = null;
+  }
+  if (e.pointerId !== canvasPress?.id) return;
+  const press = canvasPress;
   canvasPress = null;
-  if (wasDrag) return;
+  if (e.type !== 'pointerup' || !playfieldAvailable() ||
+      press.touchDragged || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) return;
   activatePointerTarget(pointerTarget(e.clientX, e.clientY));
-});
-canvas.addEventListener('pointercancel', e => {
-  activeTouches.delete(e.pointerId);
-  lastPinchDist = 0;
-  cameraOrbit.dragging = false;
-  canvasPress = null;
-});
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, finishCanvasPointer);
+
+function orbitFromPointer(dx, dy, scale) {
+  scale *= settings.cameraSensitivity;
+  cameraOrbit.yaw -= dx * scale;
+  cameraOrbit.pitch = THREE.MathUtils.clamp(
+    cameraOrbit.pitch + dy * scale * (settings.invertCamera ? -1 : 1), -0.45, 0.65);
+  cameraOrbit.manualUntil = performance.now() + 4500;
+}
 canvas.addEventListener('pointermove', e => {
+  if (!playfieldAvailable()) return;
   if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
     activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activeTouches.size === 2 && state.phase === 'play' && !settings.fixedCamera) {
-      const [a, b] = [...activeTouches.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (lastPinchDist > 10) {
-        cameraOrbit.zoom = THREE.MathUtils.clamp(cameraOrbit.zoom * (lastPinchDist / Math.max(10, dist)), 0.72, 1.55);
+    if (activeTouches.size >= 2) {
+      if (!settings.fixedCamera) {
+        const [a, b] = activeTouches.values();
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (lastPinchDist > 10) {
+          cameraOrbit.zoom = THREE.MathUtils.clamp(cameraOrbit.zoom * (lastPinchDist / Math.max(10, dist)), 0.72, 1.55);
+        }
+        lastPinchDist = dist;
       }
-      lastPinchDist = dist;
       return;
     }
   }
-  if (cameraOrbit.dragging && !settings.fixedCamera) {
-    const scale = 0.004 * settings.cameraSensitivity;
-    cameraOrbit.yaw -= (e.clientX - cameraOrbit.x) * scale;
-    cameraOrbit.pitch += (e.clientY - cameraOrbit.y) * scale * (settings.invertCamera ? -1 : 1);
-    cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.45, 0.65);
-    cameraOrbit.manualUntil = performance.now() + 4500;
+  if (e.pointerId === orbitPointer && !settings.fixedCamera) {
+    orbitFromPointer(e.clientX - cameraOrbit.x, e.clientY - cameraOrbit.y, .004);
     cameraOrbit.x = e.clientX; cameraOrbit.y = e.clientY;
     return;
   }
-  // Single-finger swipe on upper canvas lets mobile/tablet players orbit the camera!
-  if (e.pointerType === 'touch' && canvasPress && e.pointerId === canvasPress.id && state.phase === 'play' && !settings.fixedCamera) {
-    const totalMove = Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y);
-    if (totalMove > 12) {
+  if (e.pointerType === 'touch' && e.pointerId === canvasPress?.id && !settings.fixedCamera) {
+    if (canvasPress.touchDragged || Math.hypot(e.clientX - canvasPress.x, e.clientY - canvasPress.y) > 12) {
       canvasPress.touchDragged = true;
-      const scale = 0.0045 * settings.cameraSensitivity;
-      cameraOrbit.yaw -= (e.clientX - canvasPress.lastX) * scale;
-      cameraOrbit.pitch += (e.clientY - canvasPress.lastY) * scale * (settings.invertCamera ? -1 : 1);
-      cameraOrbit.pitch = THREE.MathUtils.clamp(cameraOrbit.pitch, -0.45, 0.6);
-      cameraOrbit.manualUntil = performance.now() + 4500;
+      orbitFromPointer(e.clientX - canvasPress.lastX, e.clientY - canvasPress.lastY, .0045);
+      canvasPress.lastX = e.clientX;
+      canvasPress.lastY = e.clientY;
     }
-    canvasPress.lastX = e.clientX;
-    canvasPress.lastY = e.clientY;
     return;
   }
-  if (isTouch || state.phase !== 'play') return;
+  if (e.pointerType !== 'mouse') return;
   const target = pointerTarget(e.clientX, e.clientY);
   canvas.classList.toggle('can-interact', !!target);
   hoverRing.visible = !!target;
   if (target) hoverRing.position.set(target.root.position.x, .19, target.root.position.z);
 });
-canvas.addEventListener('pointerleave', () => { canvas.classList.remove('can-interact'); hoverRing.visible = false; });
-interactPrompt.addEventListener('click', () => { if (state.phase === 'play') doInteract(); });
+canvas.addEventListener('pointerleave', e => {
+  if (e.pointerType === 'mouse' && e.pointerId === canvasPress?.id) canvasPress = null;
+  canvas.classList.remove('can-interact');
+  hoverRing.visible = false;
+});
+interactPrompt.addEventListener('click', () => { if (playfieldAvailable()) doInteract(); });
 
 function rubLuckyCat() {
   if (catRubbed) {
@@ -1583,7 +1677,7 @@ input.bindJoystick({
   onTap: (x, y) => activatePointerTarget(pointerTarget(x, y)),
 });
 actionBtn.addEventListener('click', () => {
-  if (state.phase === 'play') doInteract();
+  if (playfieldAvailable()) doInteract();
 });
 
 // ---------------- Movement & Spatial Collision ----------------
@@ -1656,7 +1750,7 @@ function updateObjectiveGuide() {
   }
   for (const chest of chests) {
     if (!chest.userData.beacon?.material) continue;
-    chest.userData.beacon.material.opacity = chest === bestChest ? 0.32 : 0.16;
+    chest.userData.beacon.material.opacity = chest === bestChest ? 0.12 : 0.057;
   }
   for (let i = 0; i < trailCrumbs.length; i++) {
     const t = (i + 1) / (trailCrumbs.length + 1);
@@ -1708,6 +1802,7 @@ function quizTime() { return DIFFICULTIES[state.difficulty].time; }
 function quizMult() { return DIFFICULTIES[state.difficulty].mult; }
 
 function openChest(chest) {
+  clearPlayInput();
   advanceTutorial(2);
   state.phase = 'quiz';
   state.nearChest = null;
@@ -1865,6 +1960,7 @@ $('chest-continue-btn').addEventListener('click', () => {
 // ---------------- Victory & Zero-Leak Soft Replay ----------------
 function showVictory({ timedOut = false } = {}) {
   state.phase = 'victory';
+  if (mtrBusy) setKeepsakeOpen('mtr', false);
   state.sessionDeadline = 0;
   quiz.stopTimer();
   quizView.hideQuestion();
@@ -1904,6 +2000,7 @@ function showVictory({ timedOut = false } = {}) {
 }
 
 function resetRunToStart() {
+  if (mtrBusy || !$('mtr-screen').classList.contains('hidden')) setKeepsakeOpen('mtr', false);
   quiz.reset();
   quizView.hideQuestion();
   quizView.hideResult();
@@ -2336,6 +2433,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   const now = performance.now();
+  const arcadeCoverOpen = miniGames.isOpen;
 
   hudView.updateSessionClock(sessionSecondsRemaining(state, now));
   if (state.phase !== 'start' && state.phase !== 'victory' && sessionHasExpired(state, now)) {
@@ -2600,8 +2698,10 @@ function loop() {
       state.nearMtr = nearMtr;
       if (nearChest) setPrompt('<span class="key-cap">E</span> 開寶箱 Open Chest!');
       else if (nearBell) setPrompt('<span class="key-cap">E</span> 🎵 敲響女拔手鈴 Play DGJS Handbells!');
-      else if (nearFerry != null)
-        setPrompt(`<span class="key-cap">E</span> ⛴️ 搭天星小輪去${FERRY_PIERS[nearFerry].destName}!`);
+      else if (nearFerry != null) {
+        const pier = FERRY_PIERS[nearFerry];
+        setPrompt(`<span class="key-cap">E</span> ⛴️ 搭天星小輪去${pier.destName}${pier.id === 'tst-prom' ? '（遊戲捷徑）' : ''}！`);
+      }
       else if (nearNpc?.opensGame === 'bells')
         setPrompt('<span class="key-cap">E</span> 🎵 同同學合奏女拔手鈴 Play Handbells!');
       else if (nearNpc) setPrompt('<span class="key-cap">E</span> 同同學傾偈 Talk!');
@@ -2686,14 +2786,7 @@ function loop() {
   }
 
   if (!window.__camLock) {
-    if (state.ferryGlide) {
-      const p = Math.min(1, (now - state.ferryGlide.start) / state.ferryGlide.duration);
-      const ease = p * p * (3 - 2 * p);
-      const gx = state.ferryGlide.fromX + (state.ferryGlide.toX - state.ferryGlide.fromX) * ease;
-      const gz = state.ferryGlide.fromZ + (state.ferryGlide.toZ - state.ferryGlide.fromZ) * ease;
-      camera.position.set(gx + 18, 22 + Math.sin(p * Math.PI) * 12, gz - 20);
-      camera.lookAt(gx, 4, gz + 18);
-    } else if (state.wowUntil && now < state.wowUntil && state.wowChest) {
+    if (state.wowUntil && now < state.wowUntil && state.wowChest) {
       const chest = state.wowChest.position;
       camTarget.set(chest.x, 6.2, chest.z - 8);
       camera.position.lerp(camTarget, Math.min(1, dt * 4));
@@ -2731,13 +2824,13 @@ function loop() {
     updateBuildingOcclusion();
   }
 
-  if (now - lastObjectiveUpdate >= GUIDANCE_UPDATE_INTERVAL) {
+  if (!arcadeCoverOpen && now - lastObjectiveUpdate >= GUIDANCE_UPDATE_INTERVAL) {
     lastObjectiveUpdate = now;
     updateObjectiveGuide();
     updateQuestBanner();
     if (multiplayer.enabled) hudView.updateMultiplayerHud(multiplayer);
   }
-  if (state.phase !== 'start' && now - lastMinimapUpdate >= MINIMAP_UPDATE_INTERVAL) {
+  if (!arcadeCoverOpen && state.phase !== 'start' && now - lastMinimapUpdate >= MINIMAP_UPDATE_INTERVAL) {
     lastMinimapUpdate = now;
     hudView.drawMinimap({
       world, chests, player: girl, now,
@@ -2747,15 +2840,15 @@ function loop() {
       waypoint: state.waypoint,
     });
   }
+  // Keep the world state running (including multiplayer), but do not render
+  // WebGL behind the arcade or the opaque transit presentation.
+  if (arcadeCoverOpen || ferryBusy || mtrBusy) return;
   if (composer) composer.render();
   else renderer.render(scene, camera);
 
   const frameMs = performance.now() - frameStart;
   if (frameMs > 90) skipNextFrame = true;
-  if (composer && frameMs > 120) {
-    composer.dispose();
-    composer = null;
-  }
+  if (composer && frameMs > 120) syncPostProcessing({ bloom: false });
 }
 
 // Landmark visual QA inspection presets (?inspect=dgjs, central, ymt, clock, ...)
@@ -2818,3 +2911,10 @@ window.addEventListener('beforeunload', () => {
   composer?.dispose();
   renderer.dispose();
 }, { once: true });
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mtrBusy) setKeepsakeOpen('mtr', false);
+});
+window.addEventListener('pagehide', () => {
+  if (mtrBusy) setKeepsakeOpen('mtr', false);
+});

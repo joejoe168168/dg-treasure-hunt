@@ -10,7 +10,7 @@ import puppeteer from 'puppeteer-core';
 import { browserExecutable } from './browser-path.mjs';
 import { artifactPath } from './test-artifacts.mjs';
 
-const BASE = 'http://127.0.0.1:8000/';
+const BASE = process.env.DG_TEST_BASE_URL || 'http://127.0.0.1:8000/';
 const delay = ms => new Promise(r => setTimeout(r, ms));
 
 const browser = await puppeteer.launch({
@@ -67,7 +67,8 @@ try {
         portraitFov: window.__dg.camera.fov,
       };
     });
-    assert.equal(startAudit.touchAction, 'pan-y', 'Start card must allow pan-y touch scrolling on real phones');
+    assert.ok(startAudit.touchAction.includes('pan-y') && startAudit.touchAction.includes('pinch-zoom'),
+      'Start card allows vertical scrolling and enlargement on touch screens');
     assert.equal(startAudit.noHorizOverflow, true, 'Start card has zero horizontal overflow on 390px phone');
     assert.equal(startAudit.charRowFits, true, 'All 5 character cards fit inside 390px width');
     assert.equal(startAudit.iosZoomSafe, true, 'Inputs >= 16px prevent iOS Safari forced zoom');

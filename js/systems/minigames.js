@@ -1,50 +1,63 @@
+import { createPostcardTrail, mountPostcardTrail } from './postcard-trail.js';
+import {
+  ARCADE_REWARDS, arcadeReward, arcadePoint, arcadeKey, clamp, createBellChart,
+  expireBellNotes, strikeBell, heldDirections, nearestSnapshot, runArcadeFrames,
+  shuffled, snapshotPosition, snackGain, ferryPickup,
+} from './arcade-rules.js';
+
 // ============================================================
-// DGJS & Hong Kong Cultural Arcade Mini-Games Suite (V2.4):
-//   1. 'bells'    — 🎵 女拔手鈴節奏大合奏 (5-Lane Rhythm Hero + 3 Songs!)
+// DGJS & Hong Kong Cultural Arcade Mini-Games Suite:
+//   1. 'bells'    — 🎵 女拔手鈴節奏大合奏 (Rhythm Hero + 3 Songs)
 //   2. 'snacks'   — 🧋 旺角街頭小食狂熱 (Order Cravings, Magnet & Combos!)
 //   3. 'ferry'    — ⛴️ 天星小輪維港衝浪 (4-Lane Victoria Harbour Dash!)
 //   4. 'detective'— 📸 香江霓虹快拍神探 (Moving Skyline Viewfinder Shutter!)
+//   5. 'postcards'— 📮 香港明信片尋寶 (Untimed, bilingual three-stop clue trail)
 // ============================================================
 
 const BELL_NOTES = [
-  { key: '1', label: '1 · Do',  freq: 523.25, color: '#ff6b9a', glow: '#ff9ec2' },
-  { key: '2', label: '2 · Re',  freq: 587.33, color: '#ffb347', glow: '#ffd68a' },
-  { key: '3', label: '3 · Mi',  freq: 659.25, color: '#ffd84d', glow: '#fff09e' },
-  { key: '4', label: '4 · Sol', freq: 783.99, color: '#4cd98c', glow: '#9ef6c4' },
-  { key: '5', label: '5 · La',  freq: 880.00, color: '#5cb8ff', glow: '#a8dcff' },
+  { note: 'Do',  freq: 523.25, color: '#ff6b9a', glow: '#ff9ec2' },
+  { note: 'Re',  freq: 587.33, color: '#ffb347', glow: '#ffd68a' },
+  { note: 'Mi',  freq: 659.25, color: '#ffd84d', glow: '#fff09e' },
+  { note: 'Fa',  freq: 698.46, color: '#bf90ff', glow: '#dcc0ff' },
+  { note: 'Sol', freq: 783.99, color: '#4cd98c', glow: '#9ef6c4' },
+  { note: 'La',  freq: 880.00, color: '#5cb8ff', glow: '#a8dcff' },
+  { note: 'Ti',  freq: 987.77, color: '#ffa876', glow: '#ffd5a9' },
 ];
 
-// Real pentatonic & classical melodies mapped onto lanes 0..4!
+// Note numbers are physical lanes within each song; tuples hold longer beats.
 const HANDBELL_SONGS = [
   {
     id: 'joy',
     name: '🎶 歡樂頌 Ode to Joy',
     bpm: 112,
-    notes: [2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2, 2, 1, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 0],
+    notes: [2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2, [2, 1.5], [1, .5], [1, 2],
+      2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2, [1, 1.5], [0, .5], [0, 2]],
   },
   {
     id: 'twinkle',
     name: '✨ 小星星進行曲 Twinkle',
     bpm: 124,
-    notes: [0, 0, 3, 3, 4, 4, 3, 2, 2, 1, 1, 0, 3, 3, 2, 2, 1, 3, 2, 1, 0, 4, 3, 2, 0],
+    notes: [0, 0, 4, 4, 5, 5, [4, 2], 3, 3, 2, 2, 1, 1, [0, 2],
+      4, 4, 3, 3, 2, 2, [1, 2], 4, 4, 3, 3, 2, 2, [1, 2],
+      0, 0, 4, 4, 5, 5, [4, 2], 3, 3, 2, 2, 1, 1, [0, 2]],
   },
   {
     id: 'orient',
     name: '🏮 香江維港協奏曲 HK Finale',
     bpm: 136,
-    notes: [0, 1, 2, 3, 4, 3, 2, 3, 4, 2, 1, 0, 1, 2, 4, 3, 1, 2, 0, 2, 3, 4, 2, 3, 4, 0],
+    notes: [0, 1, 2, 4, 5, 4, 2, 4, 5, 2, 1, 0, 1, 2, 5, 4, 1, 2, 0, 2, 4, 5, 2, 4, 5, 0],
   },
 ];
 
 const SNAPSHOT_TARGETS = [
-  { emoji: '🏫', name: '拔萃女小學 DGJS',       clue: '佐敦道一號 · 白裙藍領與音樂手鈴名校', zone: 'street' },
-  { emoji: '🕰️', name: '尖沙咀鐘樓 Clock Tower', clue: '44米紅磚花崗岩古蹟 · 前火車總站地標', zone: 'sky' },
-  { emoji: '🏦', name: '中銀大廈 BOC Tower',     clue: '貝聿銘設計 · 幾何三角水晶稜柱摩天大樓', zone: 'sky' },
-  { emoji: '🎡', name: '香港摩天輪 Wheel',       clue: '中環海濱 60 米高粉紫霓虹觀景摩天輪', zone: 'sky' },
-  { emoji: '🚋', name: '叮叮雙層電車 Tram',      clue: '行駛香港島超過一百年嘅雙層綠色電車', zone: 'street' },
-  { emoji: '⛵', name: '鴨靈號帆船 Dukling',     clue: '張保仔紅帆傳統中式木帆船橫渡維港', zone: 'sea' },
-  { emoji: '🦩', name: '九龍公園紅鸛 Flamingo',  clue: '住喺九龍公園鳥湖入面嘅粉紅色水鳥', zone: 'street' },
-  { emoji: '🎭', name: '西九戲曲中心 Xiqu',      clue: '外形猶如舞台拉開銀色帷幕與彩燈殿堂', zone: 'sky' },
+  { emoji: '🏫', name: '拔萃女小學 DGJS',       clue: '佐敦道一號的女校，學生練習手鈴。 · Handbells ring at the school for girls on Jordan Road.', zone: 'street' },
+  { emoji: '🕰️', name: '尖沙咀鐘樓 Clock Tower', clue: '前火車總站留下的紅磚報時地標。 · A red-brick timekeeper from the old railway station.', zone: 'sky' },
+  { emoji: '🏦', name: '中銀大廈 BOC Tower',     clue: '外牆斜線砌出大三角形的摩天大樓。 · Look for the skyscraper with diagonal lines forming big triangles.', zone: 'sky' },
+  { emoji: '🎡', name: '香港摩天輪 Wheel',       clue: '中環海濱有一個可以載人升高的大圓圈。 · Cabins go up and around on the Central waterfront.', zone: 'sky' },
+  { emoji: '🚋', name: '叮叮雙層電車 Tram',      clue: '沿港島街道走的雙層車，按鈴會叮叮響。 · Listen for the bell on this double-decker running on rails.', zone: 'street' },
+  { emoji: '⛵', name: '鴨靈號帆船 Dukling',     clue: '維港上張開紅帆的傳統中式木船。 · A traditional wooden boat with red sails in Victoria Harbour.', zone: 'sea' },
+  { emoji: '🦩', name: '九龍公園紅鸛 Flamingo',  clue: '九龍公園鳥湖入面的粉紅色水鳥。 · A pink bird that lives by the lake in Kowloon Park.', zone: 'street' },
+  { emoji: '🎭', name: '西九戲曲中心 Xiqu',      clue: '銀色大門像拉開的舞台帷幕。 · Look for the arts venue with a silver entrance like opening stage curtains.', zone: 'sky' },
 ];
 
 export class MiniGameManager {
@@ -62,7 +75,8 @@ export class MiniGameManager {
 
     this.activeGame = null;
     this.cleanupFn = null;
-    this.audioCtx = null;
+    this.pendingBoostMs = 0;
+    this.lastPostcards = [];
 
     this.closeBtn?.addEventListener('click', () => this.close());
     document.querySelectorAll('[data-open-minigame]').forEach(btn => {
@@ -77,36 +91,77 @@ export class MiniGameManager {
     return Boolean(this.modal && !this.modal.classList.contains('hidden'));
   }
 
-  playBellTone(freq, dur = 0.36, shimmer = false) {
-    try {
-      if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
-      const t0 = this.audioCtx.currentTime;
-      const osc = this.audioCtx.createOscillator();
-      const overtone = this.audioCtx.createOscillator();
-      const fifth = shimmer ? this.audioCtx.createOscillator() : null;
-      const gain = this.audioCtx.createGain();
-      osc.type = 'triangle';
-      overtone.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t0);
-      overtone.frequency.setValueAtTime(freq * 2, t0);
-      gain.gain.setValueAtTime(0.24, t0);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-      osc.connect(gain);
-      overtone.connect(gain);
-      if (fifth) {
-        fifth.type = 'sine';
-        fifth.frequency.setValueAtTime(freq * 1.5, t0);
-        fifth.connect(gain);
-        fifth.start(t0);
-        fifth.stop(t0 + dur + 0.03);
-      }
-      gain.connect(this.audioCtx.destination);
-      osc.start(t0);
-      overtone.start(t0);
-      osc.stop(t0 + dur + 0.03);
-      overtone.stop(t0 + dur + 0.03);
-    } catch { /* headless / muted browser safe */ }
+  setStatus(text, live = false) {
+    const setting = live ? 'polite' : 'off';
+    if (this.statusEl.getAttribute('aria-live') !== setting) this.statusEl.setAttribute('aria-live', setting);
+    if (this.statusEl.textContent !== text) this.statusEl.textContent = text;
+  }
+
+  makeRound() {
+    const events = new AbortController();
+    let frames = null;
+    this.stageEl.addEventListener('keydown', e => {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    }, { signal: events.signal });
+    this.cleanupFn = () => { events.abort(); frames?.stop(); };
+    return {
+      signal: events.signal,
+      time: () => frames?.time() ?? null,
+      play: (step, onSuspend) => { frames = runArcadeFrames(this.doc, step, onSuspend); },
+    };
+  }
+
+  readyRound(round, step, focus, ready, onSuspend) {
+    // Render a preview; the timer waits while a new player reads the rules.
+    step(0, 0);
+    this.setStatus(ready, true);
+    const start = this.doc.createElement('button');
+    start.type = 'button';
+    start.className = 'big-btn arcade-start';
+    start.dataset.arcadeStart = '';
+    start.textContent = '準備好就開始 · Start round';
+    start.addEventListener('click', () => {
+      start.remove();
+      round.play(step, onSuspend);
+      this.setStatus('開始！ · Go!');
+      const scrollPanel = this.stageEl.closest('[data-dialog-scroll]');
+      if (scrollPanel) scrollPanel.scrollTop = 0;
+      focus?.focus({ preventScroll: true });
+    }, { once: true, signal: round.signal });
+    this.stageEl.insertBefore(start, this.stageEl.querySelector('.mg-back-btn'));
+    start.focus();
+  }
+
+  finishRound({ kind, heading, detail, score, successes, replay, neutral = false }) {
+    const { points, boostMs } = arcadeReward(kind, score, successes);
+    this.stopCurrent();
+    this.activeGame = kind;
+    const result = this.doc.createElement('div');
+    result.className = 'arcade-result detective-clue';
+    result.dataset.arcadeResult = kind;
+    const title = this.doc.createElement('h3');
+    title.tabIndex = -1;
+    title.textContent = heading;
+    const explanation = this.doc.createElement('p');
+    explanation.textContent = detail;
+    const again = this.doc.createElement('button');
+    again.type = 'button';
+    again.className = 'big-btn';
+    again.dataset.arcadeReplay = '';
+    again.textContent = '再玩一次 · Play again';
+    again.addEventListener('click', replay, { once: true });
+    result.append(title, explanation, again);
+    this.stageEl.replaceChildren(result, this.makeBackMenuButton());
+    this.setStatus(points
+      ? '旅程加分 · +' + points + ' points' + (boostMs ? ' · 回街頭加速 / Boost on return' : '')
+      : neutral ? '無計時練習完成！ · Untimed practice complete!' : '這回沒有加分，試多次啦！ · No points this time. Try again!', true);
+    title.focus();
+    if (points) {
+      this.pendingBoostMs = Math.max(this.pendingBoostMs, boostMs);
+      this.sfx?.fanfare?.();
+      this.onReward?.({ kind, points, boostMs: 0 });
+    }
+    return false;
   }
 
   open(kind = 'menu') {
@@ -117,20 +172,24 @@ export class MiniGameManager {
     else if (kind === 'snacks') this.startSnacks();
     else if (kind === 'ferry') this.startFerryDash();
     else if (kind === 'detective') this.startDetective();
+    else if (kind === 'postcards') this.startPostcards();
     else this.renderMenu();
   }
 
   close() {
+    const boostMs = this.pendingBoostMs;
+    this.pendingBoostMs = 0;
     this.stopCurrent();
     this.modal?.classList.add('hidden');
+    // Reading results or starting a replay must not waste the street boost.
+    if (boostMs) this.onReward?.({ kind: 'arcade-boost', points: 0, boostMs });
     this.onClose?.();
   }
 
   stopCurrent() {
-    if (this.cleanupFn) {
-      this.cleanupFn();
-      this.cleanupFn = null;
-    }
+    const cleanup = this.cleanupFn;
+    this.cleanupFn = null;
+    cleanup?.();
     this.activeGame = null;
   }
 
@@ -144,19 +203,25 @@ export class MiniGameManager {
   }
 
   renderMenu() {
+    const returningFrom = this.activeGame;
+    this.stopCurrent();
     this.activeGame = 'menu';
     this.titleEl.textContent = '🎮 香港尋寶街機中心 · HK Arcade';
-    this.subEl.textContent = '4 款動感香港主題街機小遊戲！連擊 Fever 贏取高分、印章同極速衝刺！';
-    this.statusEl.textContent = '揀一款小遊戲即刻開局 Choose an arcade game!';
+    this.subEl.textContent = '想慢慢解謎，還是挑戰反應？ · Pick an untimed clue trail or an arcade challenge.';
+    this.setStatus('揀一款小遊戲即刻開局 Choose an arcade game!', true);
     this.stageEl.replaceChildren();
 
     const cards = [
+      {
+        id: 'postcards', icon: '📮', title: '香港明信片尋寶', en: 'Hong Kong Postcard Trail',
+        desc: '讀線索，走遍三站集齊郵印。不限時，可看提示。 · Solve three clues at your own pace. +60',
+      },
       {
         id: 'bells',
         icon: '🎵',
         title: '女拔手鈴節奏大合奏',
         en: 'DGJS Handbell Rhythm Hero · 3 首名曲',
-        desc: '五線落音符音樂節奏街機！踏準拍子敲響金鈴衝擊 Fever 連擊 · 贏校鈴印章 +200 分',
+        desc: '跟住落下的音符踏準拍子，敲響手鈴累積連擊 · 贏校鈴印章 · 最高 +220 分',
       },
       {
         id: 'snacks',
@@ -170,14 +235,14 @@ export class MiniGameManager {
         icon: '⛴️',
         title: '天星小輪維港衝浪',
         en: 'Star Ferry Harbour Dash · 橫渡維港',
-        desc: '駕駛天星小輪穿梭四條海浪航道，收集巨型黃鴨與利是、避開紅帆船 · 最高 +200 分',
+        desc: '駕駛天星小輪穿梭四條海浪航道，收集巨型黃鴨與利是、避開紅帆船 · 最高 +220 分',
       },
       {
         id: 'detective',
         icon: '📸',
         title: '香江霓虹快拍神探',
         en: 'HK Skyline Paparazzi · 動態取景快門',
-        desc: '移動相機鏡頭鎖定閃現嘅香港地標、電車同紅鸛，一擊快門影靚相 · 最高 +180 分',
+        desc: '移動相機鏡頭鎖定閃現嘅香港地標、電車同紅鸛，一擊快門影靚相 · 最高 +240 分',
       },
     ];
     const grid = this.doc.createElement('div');
@@ -192,19 +257,45 @@ export class MiniGameManager {
       grid.appendChild(btn);
     }
     this.stageEl.appendChild(grid);
+    if (returningFrom) grid.querySelector('[data-game-id="' + returningFrom + '"]')?.focus();
+  }
+
+  startPostcards() {
+    this.stopCurrent();
+    this.activeGame = 'postcards';
+    this.setStatus('', true);
+    this.titleEl.textContent = '📮 香港明信片尋寶 · Postcard Trail';
+    this.subEl.textContent = '讀線索，揀地點，為三張明信片蓋印。不用鬥快！ · Match each clue to a place. Take your time!';
+    const trail = createPostcardTrail({ previous: this.lastPostcards });
+    this.lastPostcards = trail.ids;
+    this.cleanupFn = mountPostcardTrail({
+      doc: this.doc, stage: this.stageEl, status: this.statusEl, trail,
+      back: this.makeBackMenuButton(), onReplay: () => this.startPostcards(),
+      onCorrect: () => this.sfx?.correct?.(),
+      onReward: points => {
+        this.sfx?.fanfare?.();
+        this.onReward?.({ kind: 'postcards', points, boostMs: 0,
+          message: '📮 香港明信片集齊！ · Postcards complete! +' + points });
+      },
+    });
   }
 
   // ==========================================================
-  // 1. DGJS Handbell Rhythm Hero (60-FPS 5-Lane Rhythm Highway!)
+  // 1. DGJS Handbell Rhythm Hero
   // ==========================================================
-  startBells(songIdx = 0) {
+  startBells(songIdx = 0, practice = false) {
     this.stopCurrent();
     this.activeGame = 'bells';
     this.titleEl.textContent = '🎵 女拔手鈴節奏大合奏 · Rhythm Hero';
-    this.subEl.textContent = '音符落到金色拍子線時，點擊下方手鈴 / 畫面音軌或按鍵盤 1–5 奏響旋律！';
+    const song = HANDBELL_SONGS[songIdx] || HANDBELL_SONGS[0];
+    const lanes = BELL_NOTES.map((pitch, i) => ({
+      ...pitch, key: String(i + 1), label: (i + 1) + ' · ' + pitch.note,
+    }));
+    const round = this.makeRound();
+    this.subEl.textContent = practice
+      ? '不用鬥快！等你敲中亮起的手鈴才到下一音。 · No timer. Press the highlighted key (1–7) or tap its bell when ready.'
+      : '看下一音提示，音符到金線時按 1–7 或點按手鈴。 · Watch the next note. Press 1–7 or tap its bell at the gold line.';
     this.stageEl.replaceChildren();
-
-    const song = HANDBELL_SONGS[songIdx % HANDBELL_SONGS.length];
 
     // Song switcher pills
     const songBar = this.doc.createElement('div');
@@ -214,10 +305,22 @@ export class MiniGameManager {
       sb.type = 'button';
       sb.className = 'mg-song-pill' + (idx === songIdx ? ' active' : '');
       sb.textContent = s.name;
-      sb.addEventListener('click', () => this.startBells(idx));
+      sb.setAttribute('aria-pressed', String(idx === songIdx));
+      sb.addEventListener('click', () => this.startBells(idx, practice), { signal: round.signal });
       songBar.appendChild(sb);
     });
-    this.stageEl.appendChild(songBar);
+    const practiceButton = this.doc.createElement('button');
+    practiceButton.type = 'button';
+    practiceButton.className = 'mg-song-pill' + (practice ? ' active' : '');
+    practiceButton.dataset.bellPractice = '';
+    practiceButton.setAttribute('aria-pressed', String(practice));
+    practiceButton.textContent = '慢慢練習 · Untimed practice';
+    practiceButton.addEventListener('click', () => this.startBells(songIdx, !practice), { signal: round.signal });
+    songBar.appendChild(practiceButton);
+    const cue = this.doc.createElement('p');
+    cue.className = 'bell-next-note';
+    if (practice) cue.setAttribute('role', 'status');
+    this.stageEl.append(songBar, cue);
 
     const canvas = this.doc.createElement('canvas');
     canvas.width = 460;
@@ -228,29 +331,27 @@ export class MiniGameManager {
 
     const row = this.doc.createElement('div');
     row.className = 'bell-row';
-    const buttons = BELL_NOTES.map((n, idx) => {
+    const buttons = lanes.map((n, idx) => {
       const b = this.doc.createElement('button');
       b.type = 'button';
       b.className = 'bell-btn';
       b.style.setProperty('--bell-color', n.color);
+      b.dataset.bellLane = n.key;
       b.innerHTML = `<span class="bell-emoji">🔔</span><b>${n.label}</b>`;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); hitLane(idx); });
+      // Finish on native click, not pointerdown: replacing the last bell mid-tap
+      // can retarget touch-up to the newly mounted Back button.
+      b.addEventListener('click', () => hitLane(idx), { signal: round.signal });
       row.appendChild(b);
       return b;
     });
     this.stageEl.append(row, this.makeBackMenuButton());
 
-    const beatSec = 60 / song.bpm;
-    const leadIn = 1.35;
     const fallTime = 1.55; // seconds from top of highway to hitY
     const hitY = 172;
-    const laneW = canvas.width / 5;
-
-    const chart = song.notes.map((lane, i) => ({
-      lane,
-      hitAt: leadIn + i * beatSec * 0.92,
-      judged: false,
-    }));
+    const laneW = canvas.width / lanes.length;
+    // Untimed warm-up: the whole keyboard scale, then the chosen tune's first phrase.
+    const notes = practice ? [0, 1, 2, 3, 4, 5, 6, ...song.notes.slice(0, 7)] : song.notes;
+    const chart = createBellChart(notes, song.bpm, 2.65);
     const endTime = chart[chart.length - 1].hitAt + 1.25;
 
     let score = 0;
@@ -258,13 +359,29 @@ export class MiniGameManager {
     let maxCombo = 0;
     let perfects = 0;
     let greats = 0;
-    let finished = false;
-    let rafId = null;
-    const startAt = performance.now();
     const ripples = [];
     const sparks = [];
     const popups = [];
-    const laneFlash = [0, 0, 0, 0, 0];
+    const laneFlash = lanes.map(() => 0);
+    const lastPresses = lanes.map(() => -Infinity);
+    const nextNote = () => chart.find(note => !note.judged);
+    let previousCue = null;
+    let practiceHint = '';
+    const updateCue = note => {
+      if (previousCue === note) return;
+      previousCue = note;
+      const label = note ? lanes[note.lane].label : '';
+      cue.textContent = label ? '下一音 · Next: ' + label : '全部音符已奏完 · End of tune';
+      cue.dataset.bellNext = note ? lanes[note.lane].key : '';
+      for (const [i, button] of buttons.entries()) button.classList.toggle('bell-next', i === note?.lane);
+    };
+    const updateMisses = elapsed => {
+      if (practice) return;
+      for (const note of expireBellNotes(chart, elapsed)) {
+        combo = 0;
+        popups.push({ x: (note.lane + .5) * laneW, y: hitY - 10, text: 'MISS', color: '#ff8a9e', life: .45 });
+      }
+    };
 
     const addBurst = (x, y, color, text, subColor = '#fff') => {
       ripples.push({ x, y, r: 10, alpha: 1, color });
@@ -277,75 +394,67 @@ export class MiniGameManager {
     };
 
     const hitLane = (lane) => {
-      if (finished) return;
-      const elapsed = (performance.now() - startAt) / 1000;
-      laneFlash[lane] = 1.0;
-      const btn = buttons[lane];
-      if (btn) {
-        btn.classList.add('ringing');
-        setTimeout(() => btn.classList.remove('ringing'), 180);
+      const elapsed = round.time();
+      if (elapsed == null || elapsed - lastPresses[lane] < .085) return;
+      lastPresses[lane] = elapsed;
+      laneFlash[lane] = 1;
+      updateMisses(elapsed);
+      const next = nextNote();
+      let judgment = null;
+      if (practice) {
+        if (next?.lane === lane) { next.judged = true; judgment = 'perfect'; }
+      } else {
+        judgment = strikeBell(chart, lane, elapsed);
       }
-
-      // Find nearest unjudged note in this lane within timing window
-      let best = null;
-      let bestDiff = Infinity;
-      for (const n of chart) {
-        if (n.judged || n.lane !== lane) continue;
-        const diff = Math.abs(n.hitAt - elapsed);
-        if (diff < bestDiff) { bestDiff = diff; best = n; }
-      }
-
       const cx = (lane + 0.5) * laneW;
-      if (best && bestDiff <= 0.36) {
-        best.judged = true;
+      if (judgment) {
+        practiceHint = '';
         combo++;
         maxCombo = Math.max(maxCombo, combo);
         const feverMult = combo >= 8 ? 2 : combo >= 4 ? 1.5 : 1;
-        if (bestDiff <= 0.14) {
+        if (judgment === 'perfect') {
           perfects++;
           const pts = Math.round(12 * feverMult);
           score += pts;
-          this.playBellTone(BELL_NOTES[lane].freq, 0.42, combo >= 5);
-          addBurst(cx, hitY, BELL_NOTES[lane].color, `PERFECT! +${pts}`, '#ffe66d');
+          this.sfx.bell?.(lanes[lane].freq, 0.42, combo >= 5);
+          addBurst(cx, hitY, lanes[lane].color, `PERFECT! +${pts}`, '#ffe66d');
         } else {
           greats++;
           const pts = Math.round(8 * feverMult);
           score += pts;
-          this.playBellTone(BELL_NOTES[lane].freq, 0.32, false);
-          addBurst(cx, hitY, BELL_NOTES[lane].glow, `GREAT! +${pts}`, '#9ef6c4');
+          this.sfx.bell?.(lanes[lane].freq, 0.32);
+          addBurst(cx, hitY, lanes[lane].glow, `GREAT! +${pts}`, '#9ef6c4');
         }
       } else {
         // Free-play chime even when tapping between beats!
-        this.playBellTone(BELL_NOTES[lane].freq, 0.22, false);
-        ripples.push({ x: cx, y: hitY, r: 8, alpha: 0.65, color: BELL_NOTES[lane].color });
+        if (practice && next) practiceHint = ' · 試按 / Try ' + lanes[next.lane].label;
+        combo = 0;
+        this.sfx.bell?.(lanes[lane].freq, 0.22);
+        ripples.push({ x: cx, y: hitY, r: 8, alpha: 0.65, color: lanes[lane].color });
       }
     };
 
-    const onCanvasDown = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const rx = (e.clientX - rect.left) / Math.max(1, rect.width) * canvas.width;
-      const lane = Math.max(0, Math.min(4, Math.floor(rx / laneW)));
-      hitLane(lane);
+    const onCanvasStrike = e => {
+      if (e.button !== 0) return;
+      const { x } = arcadePoint(canvas, e);
+      hitLane(clamp(Math.floor(x / laneW), 0, lanes.length - 1));
     };
     const onKey = (e) => {
-      const map = {
-        Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
-        KeyA: 0, KeyS: 1, KeyD: 2, KeyJ: 3, KeyK: 4,
-      };
-      if (map[e.code] != null && !e.repeat) {
-        e.preventDefault();
-        hitLane(map[e.code]);
-      }
+      if (round.time() == null || !arcadeKey(e)) return;
+      const pick = /^(?:Digit|Numpad)?([1-7])$/.exec(e.code || e.key)?.[1];
+      const alternate = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyJ', 'KeyK', 'KeyL'].indexOf(e.code);
+      const lane = pick ? Number(pick) - 1 : alternate;
+      if (lane < 0 || lane >= lanes.length) return;
+      e.preventDefault();
+      hitLane(lane);
     };
-    canvas.addEventListener('pointerdown', onCanvasDown);
-    window.addEventListener('keydown', onKey);
+    canvas.addEventListener('click', onCanvasStrike, { signal: round.signal });
+    window.addEventListener('keydown', onKey, { signal: round.signal });
 
-    let lastFrame = performance.now();
-    const render = (now) => {
-      if (finished) return;
-      const dt = Math.min(0.05, (now - lastFrame) / 1000);
-      lastFrame = now;
-      const elapsed = (now - startAt) / 1000;
+    const render = (dt, elapsed) => {
+      updateMisses(elapsed);
+      const next = nextNote();
+      updateCue(next);
 
       // Royal DGJS velvet concert hall stage background
       const fever = combo >= 6;
@@ -355,13 +464,13 @@ export class MiniGameManager {
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // 5 lanes + lane flash beams
-      for (let i = 0; i < 5; i++) {
+      // Diatonic seven-note lanes and beat indicators
+      for (let i = 0; i < lanes.length; i++) {
         const x0 = i * laneW;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)';
+        ctx.fillStyle = next?.lane === i ? 'rgba(255,219,123,0.17)' : (i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)');
         ctx.fillRect(x0, 0, laneW, canvas.height);
         if (laneFlash[i] > 0.01) {
-          ctx.fillStyle = BELL_NOTES[i].color + Math.round(laneFlash[i] * 95).toString(16).padStart(2, '0');
+          ctx.fillStyle = lanes[i].color + Math.round(laneFlash[i] * 95).toString(16).padStart(2, '0');
           ctx.fillRect(x0 + 3, 0, laneW - 6, canvas.height);
           laneFlash[i] = Math.max(0, laneFlash[i] - dt * 5.5);
         }
@@ -372,28 +481,22 @@ export class MiniGameManager {
       // Golden Hit Bar & Target Receptor Circles
       ctx.fillStyle = fever ? 'rgba(255, 216, 77, 0.34)' : 'rgba(255, 211, 92, 0.22)';
       ctx.fillRect(0, hitY - 12, canvas.width, 24);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < lanes.length; i++) {
         const cx = (i + 0.5) * laneW;
-        ctx.strokeStyle = BELL_NOTES[i].color;
+        ctx.strokeStyle = lanes[i].color;
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(cx, hitY, 16, 0, Math.PI * 2); ctx.stroke();
       }
 
       // Falling Musical Handbell Orbs!
       for (const n of chart) {
-        if (n.judged) continue;
-        const dtHit = n.hitAt - elapsed;
-        if (dtHit < -0.34) {
-          n.judged = true;
-          combo = 0;
-          popups.push({ x: (n.lane + 0.5) * laneW, y: hitY - 10, text: 'MISS', color: '#ff8a9e', life: 0.45 });
-          continue;
-        }
+        if (n.judged || (practice && n !== next)) continue;
+        const dtHit = practice ? 0 : n.hitAt - elapsed;
         if (dtHit > fallTime) continue;
         const progress = 1 - (dtHit / fallTime);
         const ny = 14 + progress * (hitY - 14);
         const nx = (n.lane + 0.5) * laneW;
-        const spec = BELL_NOTES[n.lane];
+        const spec = lanes[n.lane];
 
         // Glowing trail + orb + bell icon
         ctx.fillStyle = spec.glow + '44';
@@ -442,7 +545,7 @@ export class MiniGameManager {
       }
 
       // Top HUD inside rhythm canvas (Progress bar + Combo badge!)
-      const songProg = Math.min(1, elapsed / endTime);
+      const songProg = practice ? perfects / chart.length : Math.min(1, elapsed / endTime);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fillRect(10, 8, canvas.width - 20, 6);
       ctx.fillStyle = fever ? '#ff85c2' : '#ffd84d';
@@ -455,34 +558,25 @@ export class MiniGameManager {
         ctx.fillText(`${fever ? '🔥 FEVER ' : ''}COMBO ×${combo}`, canvas.width - 14, 28);
       }
 
-      this.statusEl.textContent =
-        `🎼 ${song.name}  ·  得分 +${score}  ·  最高連擊 ×${maxCombo}`;
-
-      if (elapsed >= endTime) {
-        finished = true;
-        const rewardPts = Math.max(60, Math.min(220, score));
-        const grade = perfects >= 14 ? '🏆 S 級首席金鈴手' : (perfects + greats >= 12 ? '🌟 A 級合奏達人' : '🎵 B 級手鈴新星');
-        this.sfx.fanfare();
-        this.statusEl.textContent = `${grade}！共得 +${rewardPts} 分（最高連擊 ×${maxCombo}）！`;
-        this.onReward?.({
-          kind: 'bells',
-          points: rewardPts,
-          boostMs: 8000,
-          message: `🎵 ${grade}！獲得 +${rewardPts} 分 & 校鈴印章！`,
+      this.setStatus(practice
+        ? '練習進度 · Practice: ' + perfects + '/' + chart.length + practiceHint
+        : '🎼 ' + song.name + ' · 得分 Score +' + score + ' · 最佳連擊 / Best combo ×' + maxCombo);
+      if (practice ? !next : elapsed >= endTime) {
+        const hits = perfects + greats;
+        const heading = practice || !hits ? '🎵 練習完畢 · Practice complete'
+          : perfects / chart.length >= .55 ? '🏆 S 級首席金鈴手 · S rank'
+            : hits / chart.length >= .48 ? '🌟 A 級合奏達人 · A rank' : '🎵 B 級手鈴新星 · B rank';
+        return this.finishRound({
+          kind: 'bells', heading,
+          detail: '敲中 ' + hits + '/' + chart.length + ' 個音符 · ' + hits + '/' + chart.length + ' notes hit'
+            + (practice ? ' · 練習不計分 / Practice is not scored' : ' · Best combo ×' + maxCombo + (hits ? ' · 校鈴印章 / Handbell stamp' : '')),
+          score, successes: practice ? 0 : hits, replay: () => this.startBells(songIdx, practice), neutral: practice,
         });
-        setTimeout(() => { if (this.activeGame === 'bells') this.close(); }, 1500);
-        return;
       }
-      rafId = requestAnimationFrame(render);
     };
-    rafId = requestAnimationFrame(render);
-
-    this.cleanupFn = () => {
-      finished = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      canvas.removeEventListener('pointerdown', onCanvasDown);
-      window.removeEventListener('keydown', onKey);
-    };
+    this.readyRound(round, render, buttons[0], practice
+      ? '由音階開始，再練習選定的旋律。 · Warm up with the scale, then try the selected tune. No points or timer.'
+      : '先選歌曲，準備好才開始。也可先慢慢練習。 · Start when ready, or practise with no timer first.');
   }
 
   // ==========================================================
@@ -492,7 +586,8 @@ export class MiniGameManager {
     this.stopCurrent();
     this.activeGame = 'snacks';
     this.titleEl.textContent = '🧋 旺角街頭小食狂熱 · Snack Fever';
-    this.subEl.textContent = '接住「🎯雙倍訂單」小食、🧲磁石吸星同🍍金菠蘿油衝高連擊，避開🌶️地獄辣椒！';
+    this.subEl.textContent = '拖動籃子或按 ←/→。綠圈小食雙倍，避開辣椒！ · Move or drag the basket. Green-ring snacks are double points; avoid chillies!';
+    const round = this.makeRound();
     this.stageEl.replaceChildren();
 
     const canvas = this.doc.createElement('canvas');
@@ -529,83 +624,105 @@ export class MiniGameManager {
     let basketTilt = 0;
     let earned = 0;
     let combo = 0;
-    let timeLeft = 22;
+    const ROUND_SECONDS = 22;
+    const MAX_SECONDS = 34;
+    let deadline = ROUND_SECONDS;
     let magnetUntil = 0;
     let shakeUntil = 0;
     let craving = SNACK_POOL[0];
     let nextCravingAt = 5.5;
-    let elapsed = 0;
     let spawnAcc = 0;
-    let moveDir = 0;
-    let rafId = null;
-    let lastTs = performance.now();
-    let finished = false;
+    let spawned = 0;
+    let caught = 0;
+    let steered = false;
+    let dragId = null;
+    const held = heldDirections();
     const items = [];
     const pops = [];
 
-    const onPointer = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const rel = (e.clientX - rect.left) / Math.max(1, rect.width);
-      const nextX = Math.max(40, Math.min(canvas.width - 40, rel * canvas.width));
-      basketTilt = Math.max(-0.25, Math.min(0.25, (nextX - basketX) * 0.015));
+    const listen = { signal: round.signal };
+    const moveBasket = x => {
+      const nextX = clamp(x, 40, canvas.width - 40);
+      const delta = nextX - basketX;
+      if (Math.abs(delta) > .03) steered = true;
+      basketTilt = clamp(delta * .015, -.25, .25);
       basketX = nextX;
     };
-    const onKeyDown = (e) => {
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveDir = -1;
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') moveDir = 1;
+    const onPointer = e => {
+      if (round.time() == null || (e.pointerType !== 'mouse' && e.pointerId !== dragId)) return;
+      moveBasket(arcadePoint(canvas, e).x);
     };
-    const onKeyUp = (e) => {
-      if ((e.code === 'ArrowLeft' || e.code === 'KeyA') && moveDir < 0) moveDir = 0;
-      if ((e.code === 'ArrowRight' || e.code === 'KeyD') && moveDir > 0) moveDir = 0;
+    canvas.addEventListener('pointermove', onPointer, listen);
+    canvas.addEventListener('pointerdown', e => {
+      if (round.time() == null || !e.isPrimary || e.button !== 0) return;
+      dragId = e.pointerId;
+      canvas.setPointerCapture?.(e.pointerId);
+      onPointer(e);
+    }, listen);
+    const releaseDrag = e => { if (e.pointerId === dragId) dragId = null; };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      canvas.addEventListener(type, releaseDrag, listen);
+    }
+    const bindPad = (pad, direction) => {
+      pad.addEventListener('pointerdown', e => {
+        if (round.time() == null || e.button !== 0) return;
+        e.preventDefault();
+        if (held.press('pointer-' + e.pointerId, direction)) moveBasket(basketX + direction * 24);
+        pad.setPointerCapture?.(e.pointerId);
+      }, listen);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        pad.addEventListener(type, e => held.release('pointer-' + e.pointerId), listen);
+      }
+      pad.addEventListener('click', e => {
+        if (e.detail === 0 && round.time() != null) moveBasket(basketX + direction * 24);
+      }, listen);
     };
-    canvas.addEventListener('pointermove', onPointer);
-    canvas.addEventListener('pointerdown', onPointer);
-    leftPad.addEventListener('pointerdown', () => { moveDir = -1; });
-    leftPad.addEventListener('pointerup', () => { if (moveDir < 0) moveDir = 0; });
-    leftPad.addEventListener('pointerleave', () => { if (moveDir < 0) moveDir = 0; });
-    rightPad.addEventListener('pointerdown', () => { moveDir = 1; });
-    rightPad.addEventListener('pointerup', () => { if (moveDir > 0) moveDir = 0; });
-    rightPad.addEventListener('pointerleave', () => { if (moveDir > 0) moveDir = 0; });
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    bindPad(leftPad, -1); bindPad(rightPad, 1);
+    const keys = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
+    window.addEventListener('keydown', e => {
+      const direction = keys[e.code];
+      if (!direction || round.time() == null) return;
+      if (!arcadeKey(e)) { if (e.repeat) e.preventDefault(); return; }
+      e.preventDefault();
+      if (held.press('key-' + e.code, direction)) moveBasket(basketX + direction * 16);
+    }, listen);
+    window.addEventListener('keyup', e => held.release('key-' + e.code), listen);
 
-    const step = (now) => {
-      if (finished) return;
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
-      lastTs = now;
-      elapsed += dt;
-      timeLeft = Math.max(0, timeLeft - dt);
+    const step = (dt, elapsed) => {
 
       if (elapsed > nextCravingAt) {
         nextCravingAt = elapsed + 5.5;
         craving = SNACK_POOL[Math.floor(Math.random() * SNACK_POOL.length)];
       }
+      const moveDir = held.value;
       if (moveDir) {
-        basketX = Math.max(40, Math.min(canvas.width - 40, basketX + moveDir * 320 * dt));
+        moveBasket(basketX + moveDir * 320 * dt);
         basketTilt = moveDir * 0.18;
       } else {
         basketTilt *= 0.85;
       }
 
       spawnAcc += dt;
-      if (spawnAcc > 0.34) {
-        spawnAcc = 0;
+      if (spawnAcc >= .34) {
+        spawnAcc -= .34;
+        const first = spawned++ === 0;
         const roll = Math.random();
-        const spec = roll < 0.68
+        const spec = first ? craving : roll < .68
           ? SNACK_POOL[Math.floor(Math.random() * SNACK_POOL.length)]
           : SPECIALS[Math.floor(Math.random() * SPECIALS.length)];
         items.push({
           ...spec,
-          x: 32 + Math.random() * (canvas.width - 64),
+          ordered: spec.id === craving.id,
+          x: first ? 144 : 32 + Math.random() * (canvas.width - 64),
           y: 28,
           vx: (Math.random() - 0.5) * 28,
           rot: (Math.random() - 0.5) * 0.4,
         });
       }
 
-      const magnetOn = now < magnetUntil;
+      const magnetOn = elapsed < magnetUntil;
       ctx.save();
-      if (now < shakeUntil) {
+      if (elapsed < shakeUntil) {
         ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6);
       }
 
@@ -661,7 +778,7 @@ export class MiniGameManager {
         it.x = Math.max(24, Math.min(canvas.width - 24, it.x + it.vx * dt));
         it.y += it.speed * dt;
 
-        if (it.id === craving.id || it.gold) {
+        if (it.ordered || it.gold) {
           ctx.fillStyle = it.gold ? 'rgba(255,215,64,0.32)' : 'rgba(125,255,178,0.26)';
           ctx.beginPath(); ctx.arc(it.x, it.y, 18, 0, Math.PI * 2); ctx.fill();
         }
@@ -670,30 +787,33 @@ export class MiniGameManager {
         if (it.y > canvas.height - 48 && it.y < canvas.height - 8 && Math.abs(it.x - basketX) < 46) {
           if (it.bad) {
             combo = 0;
-            earned = Math.max(0, earned + it.pts);
-            shakeUntil = now + 260;
+            earned = Math.max(0, earned + snackGain(it, combo));
+            if (!this.doc.body.classList.contains('reduced-motion')) shakeUntil = elapsed + .26;
             this.sfx.wrong();
             pops.push({ x: it.x, y: it.y - 10, text: '🌶️ 好辣呀! 連擊歸零', color: '#ff7b7b', life: 0.7 });
           } else {
+            caught++;
             combo++;
             if (it.magnet) {
-              magnetUntil = now + 5000;
+              magnetUntil = elapsed + 5;
               this.sfx.chestFound();
               pops.push({ x: it.x, y: it.y - 12, text: '🧲 吸星大法 5s!', color: '#7df0ff', life: 0.85 });
             } else if (it.extraTime) {
-              timeLeft += it.extraTime;
-              this.sfx.correct();
-              pops.push({ x: it.x, y: it.y - 12, text: '⏰ +3 秒!', color: '#9ef6c4', life: 0.85 });
+              const extra = Math.min(it.extraTime, MAX_SECONDS - deadline);
+              deadline += extra;
+              if (extra > 0) {
+                this.sfx.correct();
+                pops.push({ x: it.x, y: it.y - 12, text: '⏰ +' + extra + 's', color: '#9ef6c4', life: .85 });
+              }
             }
-            const mult = (it.id === craving.id ? 2 : 1) * (combo >= 8 ? 1.5 : 1);
-            const pts = Math.round(it.pts * mult);
-            earned = Math.min(220, earned + pts);
+            const pts = snackGain(it, combo);
+            earned = Math.min(ARCADE_REWARDS.snacks.max, earned + pts);
             this.sfx.coin();
             pops.push({
               x: it.x,
               y: it.y - 10,
-              text: `${it.id === craving.id ? '🔥雙倍 ' : ''}+${pts}`,
-              color: it.gold || it.id === craving.id ? '#ffe066' : '#ffffff',
+              text: `${it.ordered ? '🔥雙倍 ' : ''}+${pts}`,
+              color: it.gold || it.ordered ? '#ffe066' : '#ffffff',
               life: 0.65,
             });
           }
@@ -730,35 +850,22 @@ export class MiniGameManager {
       }
       ctx.restore();
 
-      this.statusEl.textContent =
-        `⏱ ${Math.ceil(timeLeft)}s  ·  😋 得分 +${earned}  ·  🔥 連擊 ×${combo}${magnetOn ? '  ·  🧲磁石中!' : ''}`;
+      const seconds = Math.max(0, Math.ceil(deadline - elapsed));
+      this.setStatus('⏱ ' + seconds + 's · 接住 Caught ' + caught + ' · 得分 Score +' + earned + ' · 連擊 Combo ×' + combo
+        + (magnetOn ? ' · 🧲 磁石 / Magnet' : ''));
 
-      if (timeLeft <= 0) {
-        finished = true;
-        const rewardPts = Math.max(40, earned);
-        this.sfx.fanfare();
-        this.statusEl.textContent = `🎉 街頭食神大豐收！贏得 +${rewardPts} 分 + ⚡10 秒衝刺加速！`;
-        this.onReward?.({
-          kind: 'snacks',
-          points: rewardPts,
-          boostMs: 10000,
-          message: `🧋 旺角小食狂熱完成！+${rewardPts} 分 & ⚡加速 10 秒！`,
+      if (elapsed >= deadline) {
+        return this.finishRound({
+          kind: 'snacks', heading: '🧋 街頭小食大豐收 · Snack round complete',
+          detail: '接住小食：' + caught + ' · Snacks caught: ' + caught
+            + ' · 要移動籃子接小食才有旅程加分。 / Move the basket and catch a snack to earn points.',
+          score: earned, successes: steered ? caught : 0, replay: () => this.startSnacks(),
         });
-        setTimeout(() => { if (this.activeGame === 'snacks') this.close(); }, 1350);
-        return;
       }
-      rafId = requestAnimationFrame(step);
     };
-    rafId = requestAnimationFrame(step);
-
-    this.cleanupFn = () => {
-      finished = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      canvas.removeEventListener('pointermove', onPointer);
-      canvas.removeEventListener('pointerdown', onPointer);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
+    this.readyRound(round, step, leftPad,
+      '接小食，避開辣椒。 · Catch a snack to earn points; avoid chillies!',
+      () => { dragId = null; held.clear(); });
   }
 
   // ==========================================================
@@ -768,7 +875,8 @@ export class MiniGameManager {
     this.stopCurrent();
     this.activeGame = 'ferry';
     this.titleEl.textContent = '⛴️ 天星小輪維港衝浪 · Harbour Dash';
-    this.subEl.textContent = '點擊海浪航道或用 W/S / 上下鍵切換航線，收集🐤巨型黃鴨與🧧利是，避開⛵帆船！';
+    this.subEl.textContent = '點航道或按 ↑/↓，收集黃鴨和利是，避開帆船及浮標！ · Tap a lane or use ↑/↓. Collect ducks and red packets; avoid boats and buoys.';
+    const round = this.makeRound();
     this.stageEl.replaceChildren();
 
     const canvas = this.doc.createElement('canvas');
@@ -794,31 +902,37 @@ export class MiniGameManager {
     let ferryY = topH + 1.5 * laneH;
     let score = 0;
     let turboUntil = 0;
-    let timeLeft = 20;
+    const ROUND_SECONDS = 20;
     let spawnAcc = 0;
-    let waveT = 0;
-    let finished = false;
-    let rafId = null;
-    let lastTs = performance.now();
+    let spawned = 0;
+    let consecutiveHazards = 0;
+    let collected = 0;
+    let steered = false;
     const objs = [];
     const pops = [];
 
-    const shiftLane = (d) => { lane = Math.max(0, Math.min(LANES - 1, lane + d)); };
-    upBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); shiftLane(-1); });
-    dnBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); shiftLane(1); });
-    const onCanvasTap = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const ry = (e.clientY - rect.top) / Math.max(1, rect.height) * canvas.height;
-      if (ry >= topH) {
-        lane = Math.max(0, Math.min(LANES - 1, Math.floor((ry - topH) / laneH)));
-      }
+    const listen = { signal: round.signal };
+    const chooseLane = target => {
+      if (round.time() == null) return;
+      const next = clamp(target, 0, LANES - 1);
+      if (next !== lane) steered = true;
+      lane = next;
     };
-    const onKey = (e) => {
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); shiftLane(-1); }
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); shiftLane(1); }
-    };
-    canvas.addEventListener('pointerdown', onCanvasTap);
-    window.addEventListener('keydown', onKey);
+    upBtn.addEventListener('click', () => chooseLane(lane - 1), listen);
+    dnBtn.addEventListener('click', () => chooseLane(lane + 1), listen);
+    canvas.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      const { y } = arcadePoint(canvas, e);
+      if (y >= topH) chooseLane(Math.floor((y - topH) / laneH));
+    }, listen);
+    const keys = { ArrowUp: -1, KeyW: -1, ArrowDown: 1, KeyS: 1 };
+    window.addEventListener('keydown', e => {
+      const direction = keys[e.code];
+      if (!direction || round.time() == null) return;
+      if (!arcadeKey(e)) { if (e.repeat) e.preventDefault(); return; }
+      e.preventDefault();
+      chooseLane(lane + direction);
+    }, listen);
 
     const POOL = [
       { emoji: '🐤', pts: 25, kind: 'good', label: '黃鴨 +25!' },
@@ -829,24 +943,21 @@ export class MiniGameManager {
       { emoji: '🛟', pts: -10, kind: 'bad', label: '撞到浮標!' },
     ];
 
-    const step = (now) => {
-      if (finished) return;
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
-      lastTs = now;
-      waveT += dt;
-      timeLeft = Math.max(0, timeLeft - dt);
-      const turbo = now < turboUntil;
-      const speedMult = turbo ? 1.55 : 1.0;
+    const step = (dt, waveT) => {
+      let turbo = waveT < turboUntil;
+      const speedMult = turbo ? 1.55 : 1;
 
       const targetY = topH + (lane + 0.5) * laneH;
       ferryY += (targetY - ferryY) * Math.min(1, dt * 14);
 
       spawnAcc += dt * speedMult;
-      if (spawnAcc > 0.44) {
-        spawnAcc = 0;
-        const spec = POOL[Math.floor(Math.random() * POOL.length)];
-        const ln = Math.floor(Math.random() * LANES);
-        objs.push({ ...spec, lane: ln, x: canvas.width + 24, y: topH + (ln + 0.5) * laneH });
+      if (spawnAcc >= .44) {
+        spawnAcc -= .44;
+        const first = spawned++ === 0;
+        const spec = first ? POOL[0] : POOL[Math.floor(Math.random() * (consecutiveHazards >= 2 ? 4 : POOL.length))];
+        const ln = first ? 2 : Math.floor(Math.random() * LANES);
+        consecutiveHazards = spec.kind === 'bad' ? consecutiveHazards + 1 : 0;
+        objs.push({ ...spec, x: canvas.width + 24, y: topH + (ln + .5) * laneH });
       }
 
       // Central HK Island Skyline Silhouette at Top
@@ -863,7 +974,7 @@ export class MiniGameManager {
       // 4 Sparkling Victoria Harbour Lanes
       for (let i = 0; i < LANES; i++) {
         const y0 = topH + i * laneH;
-        ctx.fillStyle = i % 2 === 0 ? '#115888' : '#0e4c78';
+        ctx.fillStyle = i === lane ? '#176593' : (i % 2 === 0 ? '#115888' : '#0e4c78');
         ctx.fillRect(0, y0, canvas.width, laneH);
         ctx.strokeStyle = 'rgba(160, 232, 255, 0.25)';
         ctx.lineWidth = 1.5;
@@ -880,20 +991,24 @@ export class MiniGameManager {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const ferryX = 76;
+      const boatY = ferryY + Math.sin(waveT * 7) * 2;
       for (let i = objs.length - 1; i >= 0; i--) {
         const o = objs[i];
+        const before = o.x;
         o.x -= 175 * speedMult * dt;
-        ctx.fillText(o.emoji, o.x, o.y + Math.sin(waveT * 6 + i) * 2.5);
+        const itemY = o.y + Math.sin(waveT * 6 + i) * 2.5;
+        ctx.fillText(o.emoji, o.x, itemY);
 
-        if (Math.abs(o.x - ferryX) < 34 && Math.abs(o.y - ferryY) < laneH * 0.48) {
-          if (o.kind === 'bad' && !turbo) {
-            score = Math.max(0, score + o.pts);
+        if (o.x < ferryX + 34 && before > ferryX - 34 && Math.abs(itemY - boatY) < laneH * .48) {
+          const pickup = ferryPickup(o, turbo);
+          if (pickup.hazard) {
+            score = Math.max(0, score + pickup.points);
             this.sfx.wrong();
             pops.push({ x: o.x, y: o.y - 12, text: o.label, color: '#ff8a8a', life: 0.65 });
           } else {
-            if (o.kind === 'turbo') turboUntil = now + 4000;
-            const gain = o.kind === 'bad' ? 15 : o.pts;
-            score = Math.min(220, score + gain);
+            if (pickup.startsTurbo) { turboUntil = waveT + 4; turbo = true; }
+            if (pickup.counted) collected++;
+            score = Math.min(ARCADE_REWARDS.ferry.max, score + pickup.points);
             this.sfx.coin();
             pops.push({ x: o.x, y: o.y - 12, text: o.kind === 'bad' ? '💥衝破 +15!' : o.label, color: '#ffe066', life: 0.7 });
           }
@@ -905,7 +1020,7 @@ export class MiniGameManager {
 
       // Draw Iconic Green & Cream Star Ferry Boat!
       ctx.save();
-      ctx.translate(ferryX, ferryY + Math.sin(waveT * 7) * 2);
+      ctx.translate(ferryX, boatY);
       if (turbo) {
         ctx.strokeStyle = '#68f7ff';
         ctx.lineWidth = 3;
@@ -930,33 +1045,19 @@ export class MiniGameManager {
         ctx.fillText(p.text, p.x, p.y);
       }
 
-      this.statusEl.textContent =
-        `⚓ 距離中環 ${Math.ceil(timeLeft)}s  ·  ⛴️ 航行得分 +${score}${turbo ? '  ·  🌊無敵衝刺中!' : ''}`;
-
-      if (timeLeft <= 0) {
-        finished = true;
-        const rewardPts = Math.max(45, score);
-        this.sfx.fanfare();
-        this.statusEl.textContent = `⚓ 成功橫渡維港！贏得 +${rewardPts} 分 + 維港渡輪榮譽！`;
-        this.onReward?.({
-          kind: 'ferry',
-          points: rewardPts,
-          boostMs: 8000,
-          message: `⛴️ 維港衝浪完成！+${rewardPts} 分 & ⚡加速 8 秒！`,
+      const seconds = Math.max(0, Math.ceil(ROUND_SECONDS - waveT));
+      this.setStatus('⚓ ' + seconds + 's · 航道 Lane ' + (lane + 1) + '/4 · 收集 Collected ' + collected + ' · 得分 Score +' + score
+        + (turbo ? ' · 🌊 衝刺 / Turbo' : ''));
+      if (waveT >= ROUND_SECONDS) {
+        return this.finishRound({
+          kind: 'ferry', heading: '⛴️ 成功橫渡維港 · Reached Central!',
+          detail: '收集：' + collected + ' · Pickups collected: ' + collected
+            + (steered && collected ? ' · 維港渡輪印章 / Harbour ferry stamp' : ' · 換航道收集物品才有旅程加分。 / Steer and collect a pickup to earn points.'),
+          score, successes: steered ? collected : 0, replay: () => this.startFerryDash(),
         });
-        setTimeout(() => { if (this.activeGame === 'ferry') this.close(); }, 1350);
-        return;
       }
-      rafId = requestAnimationFrame(step);
     };
-    rafId = requestAnimationFrame(step);
-
-    this.cleanupFn = () => {
-      finished = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      canvas.removeEventListener('pointerdown', onCanvasTap);
-      window.removeEventListener('keydown', onKey);
-    };
+    this.readyRound(round, step, upBtn, '切換航道收集物品。 · Switch lanes and collect a pickup to earn points.');
   }
 
   // ==========================================================
@@ -966,7 +1067,8 @@ export class MiniGameManager {
     this.stopCurrent();
     this.activeGame = 'detective';
     this.titleEl.textContent = '📸 香江霓虹快拍神探 · Skyline Paparazzi';
-    this.subEl.textContent = '睇實上方任務線索，喺移動風景入面搵出正確香港地標直接點擊影相（共 5 張）！';
+    this.subEl.textContent = '看線索，點圖示或按 1–5 影相。不用鬥快，共拍五張！ · Read each clue, then tap a badge or press 1–5. Take five photos at your own pace.';
+    const round = this.makeRound();
     this.stageEl.replaceChildren();
 
     const missionCue = this.doc.createElement('div');
@@ -977,98 +1079,111 @@ export class MiniGameManager {
     canvas.width = 460;
     canvas.height = 230;
     canvas.className = 'snack-canvas viewfinder-canvas';
-    this.stageEl.appendChild(canvas);
-    this.stageEl.appendChild(this.makeBackMenuButton());
+    const choices = this.doc.createElement('div');
+    choices.className = 'arcade-targets';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', '快拍選擇 · Photo targets');
+    this.stageEl.append(canvas, choices, this.makeBackMenuButton());
     const ctx = canvas.getContext('2d');
 
-    const missions = [...SNAPSHOT_TARGETS].sort(() => Math.random() - 0.5).slice(0, 5);
-    let round = 0;
-    let score = 0;
-    let combo = 0;
-    let flashAlpha = 0;
+    const missions = shuffled(SNAPSHOT_TARGETS).slice(0, 5);
+    if (missions[0].name === this.lastSnapshot) [missions[0], missions[1]] = [missions[1], missions[0]];
+    this.lastSnapshot = missions[0].name;
+    let index = 0, score = 0, combo = 0, bestCombo = 0, bornAt = 0;
+    let awaitingNext = false;
     let reticle = { x: 230, y: 115 };
     let sprites = [];
+    let visible = [];
     let pops = [];
-    let finished = false;
-    let rafId = null;
-    let lastTs = performance.now();
+    const reduced = this.doc.body.classList.contains('reduced-motion');
+    const listen = { signal: round.signal };
 
+    const makeChoice = (text, primary = false) => {
+      const button = this.doc.createElement('button');
+      button.type = 'button';
+      button.className = primary ? 'big-btn' : 'secondary-btn';
+      button.textContent = text;
+      return button;
+    };
     const setupRound = () => {
-      const target = missions[round];
-      missionCue.textContent = `🔍 第 ${round + 1}/5 張快拍目標：「${target.clue}」`;
-      const others = SNAPSHOT_TARGETS.filter(t => t.name !== target.name).sort(() => Math.random() - 0.5).slice(0, 4);
-      const all = [target, ...others].sort(() => Math.random() - 0.5);
-      sprites = all.map((item, i) => {
-        const baseY = item.zone === 'sky' ? 68 : (item.zone === 'sea' ? 178 : 126);
-        return {
-          ...item,
-          x: 55 + i * 86,
-          y: baseY + (Math.random() - 0.5) * 18,
-          vx: (i % 2 === 0 ? 1 : -1) * (58 + round * 12 + Math.random() * 28),
-          phase: Math.random() * Math.PI * 2,
-          isTarget: item.name === target.name,
-        };
-      });
+      const target = missions[index];
+      bornAt = round.time() ?? 0;
+      awaitingNext = false;
+      missionCue.textContent = '🔍 ' + (index + 1) + '/' + missions.length + ' · ' + target.clue;
+      const wrong = shuffled(SNAPSHOT_TARGETS.filter(t => t !== target)).slice(0, 4);
+      sprites = shuffled([target, ...wrong]).map((item, i) => ({
+        ...item, index: i, homeX: 54 + i * 88,
+        homeY: item.zone === 'sky' ? 68 : (item.zone === 'sea' ? 178 : 126),
+        // Each badge has its own path: it cannot hide behind a different answer.
+        amplitude: reduced ? 0 : 12 + Math.random() * 4,
+        speed: 2.7 + index * .4 + Math.random() * .5,
+        phase: Math.random() * Math.PI * 2, isTarget: item === target,
+      }));
+      choices.replaceChildren(...sprites.map((item, i) => {
+        const btn = makeChoice((i + 1) + ' · ' + item.emoji + ' ' + item.name);
+        btn.dataset.arcadeTarget = String(i + 1);
+        btn.addEventListener('click', () => snap(visible[i]), listen);
+        return btn;
+      }));
+      this.setStatus('📷 已拍 ' + index + '/5 · Photos ' + index + '/5 · 得分 Score +' + score, true);
+      step(0, bornAt);
     };
-    setupRound();
-
-    const onMove = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      reticle.x = (e.clientX - rect.left) / Math.max(1, rect.width) * canvas.width;
-      reticle.y = (e.clientY - rect.top) / Math.max(1, rect.height) * canvas.height;
-    };
-    const onSnap = (e) => {
-      if (finished) return;
-      onMove(e);
-      flashAlpha = 0.85;
-      let hit = null;
-      for (const sp of sprites) {
-        if (Math.hypot(sp.x - reticle.x, sp.y - reticle.y) < 38) {
-          hit = sp;
-          break;
-        }
-      }
-      if (hit && hit.isTarget) {
-        combo++;
-        const pts = 30 + combo * 6;
-        score += pts;
-        this.sfx.camera?.();
-        this.sfx.correct();
-        pops.push({ x: hit.x, y: hit.y - 18, text: `📸 完美快拍! ${hit.name.split(' ')[0]} +${pts}`, color: '#ffe066', life: 0.85 });
-        round++;
-        if (round >= missions.length) {
-          finished = true;
-          this.sfx.fanfare();
-          this.statusEl.textContent = `🏆 首席攝影神探！5 張地標靚相全數完成，贏得 +${score} 分！`;
-          this.onReward?.({
-            kind: 'detective',
-            points: score,
-            boostMs: 0,
-            message: `📸 香江快拍神探過關！+${score} 分！`,
-          });
-          setTimeout(() => { if (this.activeGame === 'detective') this.close(); }, 1350);
-        } else {
-          setupRound();
-        }
-      } else {
+    const snap = hit => {
+      if (awaitingNext || round.time() == null) return;
+      if (!hit || !hit.isTarget) {
         combo = 0;
         this.sfx.wrong();
-        pops.push({
-          x: reticle.x,
-          y: reticle.y - 12,
-          text: hit ? `😅 影錯咗 ${hit.name.split(' ')[0]}！再瞄準目標！` : '📷 未對準目標，點擊移動圖示！',
-          color: '#ff9aa8',
-          life: 0.75,
-        });
+        this.setStatus(hit
+          ? '影錯了 ' + hit.name + '。再試試！ · That is not the target. Try again!'
+          : '未對準目標。 · Tap a badge or choose its number.', true);
+        return;
       }
+      reticle = { x: hit.x, y: hit.y };
+      combo++;
+      bestCombo = Math.max(bestCombo, combo);
+      const points = 30 + combo * 6;
+      score += points;
+      this.sfx.camera?.();
+      this.sfx.correct();
+      pops.push({ x: hit.x, y: hit.y - 24, text: '📸 +' + points, color: '#ffe066', life: .85 });
+      index++;
+      if (index === missions.length) {
+        this.finishRound({
+          kind: 'detective', heading: '🏆 首席攝影神探 · Skyline photographer!',
+          detail: '5 張相全部拍好了 · All 5 photos captured · 最佳連擊 / Best combo ×' + bestCombo,
+          score, successes: index, replay: () => this.startDetective(),
+        });
+        return;
+      }
+      awaitingNext = true;
+      missionCue.textContent = '📸 ' + hit.name + ' · 找到了！ / Photo captured!';
+      const next = makeChoice('下一張相 · Next photo', true);
+      next.dataset.arcadeNext = '';
+      next.addEventListener('click', () => {
+        setupRound();
+        choices.firstElementChild?.focus();
+      }, { ...listen, once: true });
+      choices.replaceChildren(next);
+      this.setStatus('📷 已拍 ' + index + '/5 · Photos ' + index + '/5 · 得分 Score +' + score, true);
+      next.focus();
     };
-    canvas.addEventListener('pointermove', onMove);
-    canvas.addEventListener('pointerdown', onSnap);
+    canvas.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') reticle = arcadePoint(canvas, e);
+    }, listen);
+    canvas.addEventListener('click', e => {
+      if (e.button !== 0 || awaitingNext) return;
+      reticle = arcadePoint(canvas, e);
+      snap(nearestSnapshot(visible, reticle));
+    }, listen);
+    window.addEventListener('keydown', e => {
+      if (awaitingNext || !arcadeKey(e)) return;
+      const number = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1];
+      if (!number) return;
+      e.preventDefault();
+      snap(visible[Number(number) - 1]);
+    }, listen);
 
-    const step = (now) => {
-      if (finished) return;
-      const dt = Math.min(0.05, (now - lastTs) / 1000);
-      lastTs = now;
+    const step = (dt, elapsed) => {
 
       // Sunset-to-Night Hong Kong Harbour Panorama Bands
       const sky = ctx.createLinearGradient(0, 0, 0, 150);
@@ -1081,13 +1196,10 @@ export class MiniGameManager {
       ctx.fillStyle = '#104e7a';
       ctx.fillRect(0, 152, canvas.width, canvas.height - 152);
 
-      // Moving Target & Decoy Badges
-      for (const sp of sprites) {
-        sp.x += sp.vx * dt;
-        sp.phase += dt * 3.5;
-        if (sp.x < 34) { sp.x = 34; sp.vx = Math.abs(sp.vx); }
-        if (sp.x > canvas.width - 34) { sp.x = canvas.width - 34; sp.vx = -Math.abs(sp.vx); }
-        const bobY = sp.y + Math.sin(sp.phase) * 5;
+      // Hit-tests use these exact visible coordinates, with no per-device offset.
+      visible = sprites.map(sprite => ({ ...sprite, ...snapshotPosition(sprite, reduced ? 0 : elapsed - bornAt) }));
+      for (const sp of visible) {
+        const bobY = sp.y;
 
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.beginPath(); ctx.arc(sp.x, bobY, 26, 0, Math.PI * 2); ctx.fill();
@@ -1101,7 +1213,7 @@ export class MiniGameManager {
         ctx.fillText(sp.emoji, sp.x, bobY - 2);
         ctx.font = 'bold 10.5px "Microsoft JhengHei", sans-serif';
         ctx.fillStyle = '#fff5d6';
-        ctx.fillText(sp.name.split(' ')[0], sp.x, bobY + 21);
+        ctx.fillText((sp.index + 1) + ' · ' + sp.name.split(' ')[0], sp.x, bobY + 21);
       }
 
       // Camera Viewfinder Corner Brackets & Crosshair Reticle
@@ -1129,22 +1241,8 @@ export class MiniGameManager {
         ctx.fillText(p.text, p.x, p.y);
       }
 
-      if (flashAlpha > 0.01) {
-        ctx.fillStyle = `rgba(255,255,255,${flashAlpha})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        flashAlpha = Math.max(0, flashAlpha - dt * 4.5);
-      }
-
-      this.statusEl.textContent = `📷 進度 ${round}/${missions.length}  ·  得分 +${score}  ·  連擊 ×${combo}`;
-      rafId = requestAnimationFrame(step);
     };
-    rafId = requestAnimationFrame(step);
-
-    this.cleanupFn = () => {
-      finished = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerdown', onSnap);
-    };
+    setupRound();
+    round.play(step);
   }
 }
