@@ -18,6 +18,7 @@ import {
   saveScore, loadBoard, renderBoard, fetchRemoteBoard, submitScore,
 } from './leaderboard.js';
 import { InputController, INPUT_ACTIONS, isGameShortcut } from './systems/input-controller.js';
+import { movementInView } from './systems/player-movement.js';
 import { drawingPixelRatio } from './app/viewport.js';
 import { InteractionSystem } from './systems/interaction-system.js';
 import { GAME_CONFIG, STORAGE_KEYS } from './app/config.js';
@@ -635,7 +636,7 @@ function rideStarFerry(pierIdx = state.nearFerry, { viaMap = false } = {}) {
       if (state.phase === 'play') {
         const facing = pier.id === 'central' ? Math.PI : 0;
         girl.position.set(pier.destX, 0, pier.destZ);
-        girl.rotation.y = facing;
+        girl.rotation.y = targetYaw = facing;
         if (!settings.fixedCamera) cameraOrbit.yaw = facing;
         state.hitInvulnUntil = Math.max(state.hitInvulnUntil, performance.now() + 3500);
         camera.position.copy(girl.position).add(CAM_OFFSET);
@@ -1349,7 +1350,7 @@ document.querySelectorAll('[data-shuttle]').forEach(btn => {
     setKeepsakeOpen('map', false);
     girl.position.set(dest.x, 0, dest.z);
     if (btn.dataset.shuttle === 'dgjs') {
-      girl.rotation.y = 0;
+      girl.rotation.y = targetYaw = 0;
       if (!settings.fixedCamera) cameraOrbit.yaw = 0;
     }
     camera.position.copy(girl.position).add(CAM_OFFSET);
@@ -2017,7 +2018,7 @@ function resetRunToStart() {
   });
 
   girl.position.set(0, 0, -15);
-  girl.rotation.y = 0;
+  girl.rotation.y = targetYaw = 0;
   dogFollowing = false;
   dog.position.set(-11, 0, -20);
   dog.rotation.y = 0.8;
@@ -2302,6 +2303,7 @@ world.systems.add('events', (dt, t) => {
 const clock = new THREE.Clock();
 const camTarget = new THREE.Vector3();
 const camOffset = new THREE.Vector3();
+const screenForward = new THREE.Vector3();
 const _camDesiredOrigin = new THREE.Vector3();
 let targetYaw = 0;
 let lastPlayerActivity = performance.now();
@@ -2415,12 +2417,6 @@ function updateBuildingOcclusion() {
   fadedOccluders.clear();
   for (const occ of nextFaded) fadedOccluders.add(occ);
 }
-
-let wasMovingInput = false;
-let continuousMoveSec = 0;
-let moveRefYaw = 0;
-let lastInputX = 0;
-let lastInputZ = 0;
 
 let loopArmed = false;
 let skipNextFrame = false;
@@ -2546,56 +2542,25 @@ function loop() {
 
   // ---------------- Player Movement & Proximity ----------------
   let speedFactor = 0;
+  const priorPlayerX = girl.position.x, priorPlayerZ = girl.position.z;
   const boosted = now < state.boostUntil;
   boostRing.visible = boosted && state.phase === 'play';
   if (boosted) boostRing.rotation.z += dt * 4;
 
   if (state.phase === 'play' && !modalOverlayOpen && !ferryBusy) {
     const movement = input.movement();
-    const ix = movement.x, iz = movement.z;
-
-    const len = Math.hypot(ix, iz);
-    if (len > 0.15) {
-      const nix = ix / len, niz = iz / len;
-      const dirDot = nix * lastInputX + niz * lastInputZ;
-      if (!wasMovingInput) {
-        moveRefYaw = settings.fixedCamera ? 0 : cameraOrbit.yaw;
-        wasMovingInput = true;
-        continuousMoveSec = 0;
-      } else if (dirDot < 0.6) {
-        // Direction changed (e.g., W -> S or Left -> Right): reset auto-follow timer & refresh yaw!
-        continuousMoveSec = 0;
-        moveRefYaw = settings.fixedCamera ? 0 : cameraOrbit.yaw;
-      }
-      lastInputX = nix;
-      lastInputZ = niz;
-      continuousMoveSec += dt;
+    // Use the rendered view, not the target orbit angle or avatar rotation.
+    // Re-evaluate held axes each frame so releasing one cannot keep a stale diagonal.
+    if (movement.x || movement.z) camera.getWorldDirection(screenForward);
+    const step = movementInView(movement.x, movement.z, screenForward.x, screenForward.z,
+      SPEED * (boosted ? 1.65 : 1) * dt);
+    speedFactor = step.strength;
+    if (speedFactor > 0) {
       notePlayerActivity();
       advanceTutorial(0);
-      speedFactor = Math.min(1, len);
-      const spd = SPEED * (boosted ? 1.65 : 1);
-      const rawX = (ix / Math.max(len, 1)) * spd * dt * speedFactor;
-      const rawZ = (iz / Math.max(len, 1)) * spd * dt * speedFactor;
-      const cy = Math.cos(moveRefYaw), sy = Math.sin(moveRefYaw);
-      const moveX = rawX * cy + rawZ * sy;
-      const moveZ = -rawX * sy + rawZ * cy;
-      tryMove(girl.position, moveX, moveZ);
-      targetYaw = Math.atan2(moveX, moveZ);
-
-      // Smoothly swing camera behind the girl during sustained steady walks (>0.65s)
-      if (!settings.fixedCamera && !cameraOrbit.dragging && now > cameraOrbit.manualUntil && continuousMoveSec > 0.65) {
-        let camDiff = targetYaw - cameraOrbit.yaw;
-        while (camDiff > Math.PI) camDiff -= Math.PI * 2;
-        while (camDiff < -Math.PI) camDiff += Math.PI * 2;
-        if (Math.abs(camDiff) > 0.12) {
-          cameraOrbit.yaw += camDiff * Math.min(1, dt * 1.85);
-        }
-      }
+      tryMove(girl.position, step.x, step.z);
+      if (dt > 0) targetYaw = Math.atan2(step.x, step.z);
     } else {
-      wasMovingInput = false;
-      continuousMoveSec = 0;
-      lastInputX = 0;
-      lastInputZ = 0;
       // Smart DGJS Campus framing: when standing outside 1 Jordan Road (x: 18..50, z: -88..-67),
       // gently angle camera toward DGJS (+Z at z = -56) so the campus, chest & handbell gazebo shine!
       if (!settings.fixedCamera && !cameraOrbit.dragging && now > cameraOrbit.manualUntil &&
@@ -2800,6 +2765,10 @@ function loop() {
       }
       camTarget.copy(girl.position).add(camOffset);
       resolveCameraObstruction(camTarget);
+      // Carry the camera with this frame's walking/knockback. Smooth the orbit
+      // offset, not lateral walking lag, which would rotate the controls as you steer.
+      camera.position.x += girl.position.x - priorPlayerX;
+      camera.position.z += girl.position.z - priorPlayerZ;
       const jumpDist = Math.hypot(camTarget.x - camera.position.x, camTarget.z - camera.position.z);
       if (!settings.smoothCamera || jumpDist > 45) {
         camera.position.copy(camTarget);
