@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createTeaTable, createTramLine, traceRails } from './js/systems/market-games.js';
 import {
   ARCADE_REWARDS, arcadeKey, arcadePoint, arcadeReward, createBellChart,
   expireBellNotes, heldDirections, makeArcadeClock, nearestSnapshot,
@@ -73,11 +74,12 @@ test('bell rhythm honors held beats, accepts its visible timing window consisten
   assert.equal(expireBellNotes(createBellChart([3], 120, 1), 1.37).length, 1);
 });
 
-test('timed games retain participation floors and caps but award nothing for inactivity', () => {
+test('arcade games retain floors and caps but award nothing below the completion threshold', () => {
   for (const [kind, limits] of Object.entries(ARCADE_REWARDS)) {
     assert.deepEqual(arcadeReward(kind, 999, 0), { points: 0, boostMs: 0 });
-    assert.deepEqual(arcadeReward(kind, 0, 1), { points: limits.min, boostMs: limits.boostMs });
-    assert.equal(arcadeReward(kind, 999, 1).points, limits.max);
+    const needed = limits.required ?? 1;
+    assert.deepEqual(arcadeReward(kind, 0, needed), { points: limits.min, boostMs: limits.boostMs });
+    assert.equal(arcadeReward(kind, 999, needed).points, limits.max);
   }
   const streak = [1, 2, 3, 4, 5].reduce((score, combo) => score + 30 + combo * 6, 0);
   assert.equal(arcadeReward('detective', streak, 5).points, 240);
@@ -127,4 +129,70 @@ test('mobile hit-test coordinates account for CSS scale/borders and choose the n
     assert.ok(Math.abs(snapshotPosition(sp, t).x - sp.homeX) <= 16);
   }
   assert.deepEqual(shuffled(['a', 'b', 'c'], () => 0), ['b', 'c', 'a']);
+});
+
+test('Ding Ding Tracks: varied, solvable layouts with increasing routes and safe stops', () => {
+  for (let seed = 1; seed <= 100; seed++) {
+    let state = seed * 8093;
+    const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    const line = createTramLine({ random });
+    assert.equal(line.length, 3);
+    assert.notEqual(createTramLine({ random, previousStart: line[0].start })[0].start, line[0].start);
+    let lastLength = 0;
+    for (const track of line) {
+      assert.equal(track.trace.arrived, false);
+      assert.equal(track.turn(-1), false);
+      assert.equal(track.turn(0.5), false);
+      const live = track.tiles.flatMap((tile, i) => tile ? [i] : []);
+      assert.ok(live.length > lastLength);
+      lastLength = live.length;
+      // Include a few arbitrary detours, then solve using the visible hint rule.
+      for (let n = 0; n < 4; n++) track.turn(live[Math.floor(random() * live.length)]);
+      while (!track.trace.arrived) {
+        const { index, count } = track.hint();
+        assert.ok(count >= 1 && count <= 3);
+        assert.ok(track.moves < 32);
+        assert.equal(track.turn(index), true);
+      }
+      assert.equal(track.hint(), null);
+      assert.equal(track.trace.path[0], track.start);
+      assert.equal(track.trace.path.at(-1), track.end);
+      assert.equal(track.turn(track.end), false);
+      assert.deepEqual(track.trace, traceRails(track.tiles, track.start, track.end));
+    }
+  }
+  const straight = { turn: 1, corner: false };
+  assert.equal(traceRails(Array(9).fill(straight), 0, 5).arrived, false, 'right border never wraps to the next row');
+  assert.equal(arcadeReward('tram', 120, 2).points, 0);
+  assert.equal(arcadeReward('tram', 120, 3).points, 120);
+});
+
+test('Dim Sum Pairs: hidden faces, stable mismatches, no self-matches or partial points', () => {
+  const table = createTeaTable({ random: () => 0 });
+  assert.equal(table.size, 8);
+  assert.equal(new Set(table.dishes).size, 4);
+  assert.notDeepEqual(createTeaTable({ previous: table.dishes, random: () => 0 }).dishes, table.dishes);
+  assert.equal(table.pick(8), 'ignored');
+  for (let i = 0; i < 8; i++) assert.equal(table.card(i).dish, null);
+  assert.equal(table.pick(0), 'reveal');
+  assert.equal(table.pick(0), 'ignored');
+  assert.equal(table.moves, 0);
+  assert.equal(table.pick(1), 'retry');
+  assert.ok(table.card(0).dish && table.card(1).dish);
+  assert.equal(table.pick(2), 'reveal');
+  assert.equal(table.card(0).dish, null);
+  assert.equal(table.pick(3), 'retry');
+  for (let i = 0; i < 4; i++) {
+    assert.equal(table.points, 0);
+    assert.equal(table.pick(i), 'reveal');
+    assert.equal(table.pick(i + 4), i === 3 ? 'complete' : 'match');
+    assert.equal(table.card(i).done, true);
+    assert.equal(table.pick(i), 'ignored');
+  }
+  assert.equal(table.pairs, 4);
+  assert.equal(table.moves, 6);
+  assert.equal(table.points, 96);
+  assert.equal(table.pick(2), 'ignored');
+  assert.equal(arcadeReward('dimsum', 100, 3).points, 0);
+  assert.equal(arcadeReward('dimsum', table.points, 4).points, 96);
 });

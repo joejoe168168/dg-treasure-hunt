@@ -33,6 +33,7 @@ import {
   createKowloonMosqueExterior, createStAndrewsExterior, createChungkingMansionsExterior,
   createHarbourCityExterior, createK11MuseaExterior, createRosewoodDocksideExterior, ADDED_KOWLOON_ARCHITECTURE,
 } from './art/kowloon-architecture.js';
+import { CITY_ARCHITECTURE } from './art/city-architecture.js';
 
 const signTexCache = new Map();
 export function signTexture(text, color = '#ffffff', bg = '#10142e', fontSize = 44, subText = '') {
@@ -329,13 +330,13 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     }
   };
   const mark = (x, z, color, r = 5) => world.minimapItems.push({ x, z, color, r });
-  function facadePlaque(text, subText, x, y, z, w, h, bg, yaw = Math.PI) {
+  function facadePlaque(text, subText, x, y, z, w, h, bg, yaw = Math.PI, parent = scene) {
     const material = new THREE.MeshBasicMaterial({ map: signTexture(text, '#fff6df', bg, 38, subText) });
     const mesh = new THREE.Mesh(SIGN_PLANE_GEO, material);
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, 1);
     mesh.rotation.y = yaw;
-    scene.add(mesh);
+    parent.add(mesh);
   }
   const M = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.74, ...opts });
   const roofMat = M(0x838890, { roughness: 0.88 });
@@ -459,6 +460,18 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(p.x, p.z, p.color, 5);
     facadePlaque(p.label, p.sub, p.x + p.signZ * Math.sin(p.yaw), p.signY,
       p.z + p.signZ * Math.cos(p.yaw), p.signWidth, 1.14, p.bg, p.yaw);
+  }
+  // Separate blocks keep both courtyard passages walkable. A plaque belongs
+  // to its building, so the camera can hide the two together near the player.
+  for (const p of CITY_ARCHITECTURE) {
+    const g = p.create();
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = p.yaw;
+    scene.add(g);
+    addCollider(p.x, p.z, p.w, p.d);
+    if (!p.label) continue;
+    mark(p.x, p.z, p.color, 5);
+    facadePlaque(p.label, p.sub, p.signX ?? 0, p.signY, p.signZ, p.signWidth, p.signWidth / 4, p.bg, 0, g);
   }
   // ---- King's Park Sports Ground & Green Hill (京士柏遊樂場 — East of 1 Jordan Rd DGJS!) ----
   {
@@ -1103,7 +1116,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
 
 // Footprint rectangles where generic filler buildings must NOT spawn
 export const LANDMARK_ZONES = [
-  ...ADDED_KOWLOON_ARCHITECTURE.map(({ x, z, w, d }) => ({
+  ...[...ADDED_KOWLOON_ARCHITECTURE, ...CITY_ARCHITECTURE].map(({ x, z, w, d }) => ({
     minX: x - w / 2 - 1, maxX: x + w / 2 + 1, minZ: z - d / 2 - 1, maxZ: z + d / 2 + 1,
   })),
   // Kowloon Park, Park Lane Shopper's Boulevard & Mosque

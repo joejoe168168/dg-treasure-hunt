@@ -1,3 +1,4 @@
+import { mountMarketArcade } from './market-arcade.js';
 import { createPostcardTrail, mountPostcardTrail } from './postcard-trail.js';
 import {
   ARCADE_REWARDS, arcadeReward, arcadePoint, arcadeKey, clamp, createBellChart,
@@ -12,6 +13,8 @@ import {
 //   3. 'ferry'    — ⛴️ 天星小輪維港衝浪 (4-Lane Victoria Harbour Dash!)
 //   4. 'detective'— 📸 香江霓虹快拍神探 (Moving Skyline Viewfinder Shutter!)
 //   5. 'postcards'— 📮 香港明信片尋寶 (Untimed, bilingual three-stop clue trail)
+//   6. 'tram'     — Ding Ding Tracks: join three runs on Hong Kong Island
+//   7. 'dimsum'   — Dim Sum Pairs: lift the bamboo lids to find matching dishes
 // ============================================================
 
 const BELL_NOTES = [
@@ -77,6 +80,7 @@ export class MiniGameManager {
     this.cleanupFn = null;
     this.pendingBoostMs = 0;
     this.lastPostcards = [];
+    this.lastMarketGames = {};
 
     this.closeBtn?.addEventListener('click', () => this.close());
     document.querySelectorAll('[data-open-minigame]').forEach(btn => {
@@ -130,6 +134,7 @@ export class MiniGameManager {
     }, { once: true, signal: round.signal });
     this.stageEl.insertBefore(start, this.stageEl.querySelector('.mg-back-btn'));
     start.focus();
+    return start;
   }
 
   finishRound({ kind, heading, detail, score, successes, replay, neutral = false }) {
@@ -173,6 +178,7 @@ export class MiniGameManager {
     else if (kind === 'ferry') this.startFerryDash();
     else if (kind === 'detective') this.startDetective();
     else if (kind === 'postcards') this.startPostcards();
+    else if (kind === 'tram' || kind === 'dimsum') this.startMarketGame(kind);
     else this.renderMenu();
   }
 
@@ -212,6 +218,14 @@ export class MiniGameManager {
     this.stageEl.replaceChildren();
 
     const cards = [
+      {
+        id: 'tram', icon: '🚋', title: '叮叮駁路軌', en: 'Ding Ding Tracks',
+        desc: '轉動路軌，接通港島三站。 · Connect the rails to all three stops. +120',
+      },
+      {
+        id: 'dimsum', icon: '🫖', title: '茶樓點心配對', en: 'Dim Sum Pairs',
+        desc: '揭開蒸籠，找出四對點心。 · Lift the lids to match four pairs. +80–100',
+      },
       {
         id: 'postcards', icon: '📮', title: '香港明信片尋寶', en: 'Hong Kong Postcard Trail',
         desc: '讀線索，走遍三站集齊郵印。不限時，可看提示。 · Solve three clues at your own pace. +60',
@@ -258,6 +272,25 @@ export class MiniGameManager {
     }
     this.stageEl.appendChild(grid);
     if (returningFrom) grid.querySelector('[data-game-id="' + returningFrom + '"]')?.focus();
+  }
+
+  startMarketGame(kind) {
+    this.stopCurrent();
+    this.activeGame = kind;
+    const tram = kind === 'tram';
+    this.titleEl.textContent = tram ? '🚋 叮叮駁路軌 · Ding Ding Tracks' : '🫖 茶樓點心配對 · Dim Sum Pairs';
+    this.subEl.textContent = tram
+      ? '點按路軌或按格上數字，駁通電車和車站。 · Tap a rail or press its number to reach the stop.'
+      : '點按或按 1–8，找出四對相同點心。 · Tap or press 1–8 to match four pairs.';
+    const { signal } = this.makeRound();
+    mountMarketArcade({
+      kind, stage: this.stageEl, back: this.makeBackMenuButton(), signal, sfx: this.sfx,
+      previous: this.lastMarketGames,
+      setStatus: text => this.setStatus(text, true),
+      finish: result => {
+        if (!signal.aborted) this.finishRound({ kind, ...result, replay: () => this.startMarketGame(kind) });
+      },
+    });
   }
 
   startPostcards() {
@@ -574,9 +607,12 @@ export class MiniGameManager {
         });
       }
     };
-    this.readyRound(round, render, buttons[0], practice
+    const start = this.readyRound(round, render, buttons[0], practice
       ? '由音階開始，再練習選定的旋律。 · Warm up with the scale, then try the selected tune. No points or timer.'
       : '先選歌曲，準備好才開始。也可先慢慢練習。 · Start when ready, or practise with no timer first.');
+    // Keep all seven keys in view on short screens. Song changes still work below
+    // the instrument, with tab order matching the new layout during playback.
+    start.addEventListener('click', () => row.after(songBar), { once: true, signal: round.signal });
   }
 
   // ==========================================================

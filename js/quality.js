@@ -3,7 +3,7 @@
 // Mobile GPUs have tight shader-uniform limits: with dozens of
 // PointLights the lit-material shaders fail to compile and all
 // objects disappear (only the sky renders). On touch devices we
-// therefore skip decorative lights, shadows and antialiasing.
+// therefore skip decorative lights even if the user enables shadows.
 // ============================================================
 import * as THREE from 'three';
 
@@ -26,8 +26,18 @@ export const INITIAL_PRESET = preferredQuality === 'low' ? QUALITY_PRESETS.low
   : preferredQuality === 'high' ? QUALITY_PRESETS.high
     : preferredQuality === 'medium' ? QUALITY_PRESETS.medium
       : IS_TOUCH ? QUALITY_PRESETS.medium : QUALITY_PRESETS.high;
-export const LOW_FX = INITIAL_PRESET.name === 'low';
-export const SKIP_POINT_LIGHTS = IS_TOUCH || LOW_FX;
+// Auto can resolve to Low only after WebGL starts. World builders read these
+// live bindings before allocating water geometry, shadows and light uniforms.
+export let LOW_FX = INITIAL_PRESET.name === 'low';
+export let SKIP_POINT_LIGHTS = IS_TOUCH || LOW_FX;
+
+export function configureSceneQuality(preset, scene) {
+  LOW_FX = preset.name === 'low';
+  SKIP_POINT_LIGHTS = IS_TOUCH || LOW_FX;
+  scene?.traverse(object => {
+    if (object.isPointLight && object.userData.decorative) object.visible = !SKIP_POINT_LIGHTS;
+  });
+}
 
 export function rendererCapabilities(renderer) {
   const caps = renderer.capabilities;
@@ -61,10 +71,13 @@ export function chooseQualityPreset(renderer, preference = QUALITY_PREFERENCE) {
 }
 
 /**
- * Decorative point light — real light on desktop, a cheap empty
- * node on mobile/low-FX so mobile GPUs never exceed fragment-uniform limits.
+ * Touch never needs point lights. On desktop keep the nodes for live quality
+ * changes, but exclude them from the renderer's light list at Low.
  */
 export function pointLight(color, intensity, distance, decay) {
-  if (SKIP_POINT_LIGHTS) return new THREE.Object3D();
-  return new THREE.PointLight(color, intensity, distance, decay);
+  if (IS_TOUCH) return new THREE.Object3D();
+  const light = new THREE.PointLight(color, intensity, distance, decay);
+  light.userData.decorative = true;
+  light.visible = !SKIP_POINT_LIGHTS;
+  return light;
 }

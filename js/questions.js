@@ -175,9 +175,9 @@ function makeMathQuestion(diff) {
 const usedIds = new Set();
 const RECENT_KEY = 'dg-treasure-hunt-recent-questions-v1';
 const MASTERY_KEY = 'dg-treasure-hunt-topic-mastery-v1';
-const storage = typeof window === 'undefined' ? null : window.localStorage;
-function readJson(key, fallback) { try { return JSON.parse(storage?.getItem(key) || '') || fallback; } catch { return fallback; } }
-function writeJson(key, value) { try { storage?.setItem(key, JSON.stringify(value)); } catch { /* private mode: play continues without persistence */ } }
+// Accessing the getter itself can throw when storage is disabled.
+function readJson(key, fallback) { try { return JSON.parse(globalThis.window?.localStorage?.getItem(key) || '') || fallback; } catch { return fallback; } }
+function writeJson(key, value) { try { globalThis.window?.localStorage?.setItem(key, JSON.stringify(value)); } catch { /* private mode: play continues without persistence */ } }
 export function migrateQuestionIds(ids) {
   return ids.map(id => LEGACY_ID_MAP[id] || id);
 }

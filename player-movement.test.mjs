@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GAME_CONFIG } from './js/app/config.js';
-import { movementInView } from './js/systems/player-movement.js';
+import { bearingInView, movementInView } from './js/systems/player-movement.js';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10,
   'got ' + actual + ', expected ' + expected);
 const magnitude = ({ x, z }) => Math.hypot(x, z);
+
+test('guidance matches all eight movement directions through a full camera orbit', () => {
+  for (let i = 0; i < 24; i++) {
+    const fx = .5 * Math.sin(i * Math.PI / 12), fz = .5 * Math.cos(i * Math.PI / 12);
+    for (let j = 0; j < 8; j++) {
+      const angle = j * Math.PI / 4;
+      const step = movementInView(-Math.sin(angle), Math.cos(angle), fx, fz, 3);
+      const bearing = bearingInView(step.x, step.z, fx, fz);
+      close(Math.cos(bearing - angle), 1);
+    }
+  }
+  close(bearingInView(1, 0, 0, 0), -Math.PI / 2);
+});
 
 test('the screen axes follow every visible view yaw and remain orthogonal', () => {
   for (let i = 0; i < 24; i++) {

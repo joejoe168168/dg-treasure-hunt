@@ -9,7 +9,8 @@ const API = '/api/leaderboard';
 // ---------------- local fallback ----------------
 export function loadBoard() {
   try {
-    return JSON.parse(localStorage.getItem(KEY)) || [];
+    const board = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(board) ? board.filter(item => item && typeof item.name === 'string') : [];
   } catch {
     return [];
   }
@@ -29,7 +30,7 @@ export function saveScore(name, score, timeSec) {
   const top = [...best.values()]
     .sort((a, b) => b.score - a.score || a.timeSec - b.timeSec)
     .slice(0, 10);
-  localStorage.setItem(KEY, JSON.stringify(top));
+  try { localStorage.setItem(KEY, JSON.stringify(top)); } catch { /* still show this run's results */ }
   return top;
 }
 

@@ -398,6 +398,33 @@ function makeWorldScaledBox(w, h, d, tileW = 13, tileH = 24) {
   return geo;
 }
 
+// The skyline is beyond the player boundary. Bake walls sharing a façade
+// material and bake the roofs separately (not six draw calls for every box).
+function skylineBatch(name, roofMaterial, build) {
+  const batches = new Map();
+  function put(mat, geo) {
+    if (!batches.has(mat)) batches.set(mat, []);
+    batches.get(mat).push(geo);
+  }
+  build((mat, x, z, width, height, depth, tileW, tileH) => {
+    const wall = makeWorldScaledBox(width, height, depth, tileW, tileH);
+    const index = wall.index.array;
+    // Retain only vertical BoxGeometry faces; ground hides the underside.
+    wall.setIndex(wall.groups.filter(g => g.materialIndex !== 2 && g.materialIndex !== 3)
+      .flatMap(g => Array.from(index.subarray(g.start, g.start + g.count))));
+    wall.clearGroups();
+    put(mat, wall.translate(x, height * 0.5 - 0.08, z));
+    put(roofMaterial, new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2).translate(x, height - 0.08, z));
+  });
+  const group = new THREE.Group();
+  group.name = name;
+  for (const [mat, parts] of batches) {
+    group.add(new THREE.Mesh(mergeGeometries(parts, false), mat));
+    for (const geometry of parts) geometry.dispose();
+  }
+  return group;
+}
+
 // ============================================================
 // Compressed game street grid, with real street names but no navigation-grade distances.
 // ============================================================
@@ -1160,7 +1187,7 @@ export function createWorld(scene, renderer = null) {
     scene.add(bins);
 
     // KMB Red Bus Stop Shelters along Nathan Road + HK Postboxes & Newspaper Stalls!
-    const busStops = [[10.6, -188], [10.6, -58], [-10.6, 28], [10.6, 74]];
+    const busStops = [[10.6, -188], [9.9, -58], [-10.6, 28], [10.6, 74]]; // leave the church buttresses clear
     const kmbRed = new THREE.MeshStandardMaterial({ color: 0xc8242b, roughness: 0.42 });
     for (const [bx, bz] of busStops) {
       const stop = new THREE.Group();
@@ -1284,6 +1311,7 @@ export function createWorld(scene, renderer = null) {
       const tx = -51 + rng() * 32, tz = -29 + rng() * 25;
       if (Math.hypot(tx + 33, tz + 10) < 6.8) continue;
       if (tx > -26 && tz > -13) continue;
+      if (tx < -39 && tz > -17) continue;  // HDC blocks and the alley between them
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), trunkM);
       trunk.position.y = 1.15; trunk.castShadow = true; tree.add(trunk);
@@ -1336,19 +1364,6 @@ export function createWorld(scene, renderer = null) {
       roof.position.y = 4.45; pav.add(roof);
       pav.position.set(-46, 0, -26); scene.add(pav);
       addCollider(-46, -26, 6.5, 6.5);
-    }
-    // Heritage Discovery Centre (Colonial Barracks with pitched tiled roofs & verandahs!)
-    {
-      const colWhite = new THREE.MeshStandardMaterial({ color: 0xf0eadc, roughness: .72 });
-      const tileRoof = new THREE.MeshStandardMaterial({ color: 0x7d3d32, roughness: .75 });
-      for (const [bx, bz] of [[-44, -2], [-44, 6]]) {
-        const blk = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.8, 5.4), colWhite);
-        blk.position.set(bx, 2.45, bz); blk.castShadow = true; scene.add(blk);
-        const rf = new THREE.Mesh(new THREE.ConeGeometry(6.2, 2.0, 4), tileRoof);
-        rf.rotation.y = Math.PI / 4; rf.scale.set(1.15, 1, 0.72);
-        rf.position.set(bx, 5.85, bz); scene.add(rf);
-        addCollider(bx, bz, 9.6, 5.6);
-      }
     }
   }
 
@@ -1448,14 +1463,28 @@ export function createWorld(scene, renderer = null) {
       [-6,  298, 15, 72], [14,  298, 14, 62], [35,  295, 16, 80],
       [66,  295, 16, 78], [88,  292, 14, 58],
     ];
-    for (const [tx, tz, tw, th] of skylineTowers) {
-      const b = new THREE.Mesh(
-        makeWorldScaledBox(tw, th, 13, 14, 28),
-        [hkSkylineMat, hkSkylineMat, roofConcreteMat, roofConcreteMat, hkSkylineMat, hkSkylineMat],
-      );
-      b.position.set(tx, th / 2, tz);
-      scene.add(b);
-    }
+    scene.add(skylineBatch('central-skyline', roofConcreteMat, tower => {
+      for (const [x, z, w, h] of skylineTowers) tower(hkSkylineMat, x, z, w, h, 13, 14, 28);
+    }));
+
+    // Fill the blank eastern horizon beyond the playable grid with staggered
+    // residential silhouettes, not new destinations. Reuse the existing tiled
+    // façades; the shorter volumes leave sight lines through to Lion Rock.
+    scene.add(skylineBatch('east-kowloon-skyline', roofConcreteMat, tower => {
+      const east = [
+        [125, -205, 33], [143, -188, 54], [117, -171, 28], [137, -152, 42],
+        [121, -133, 31], [143, -120, 47], [117, -101, 23], [138, -85, 36],
+        [122, -69, 24], [144, -56, 40], [118, -39, 28], [141, -21, 52],
+        [126, -5, 32], [143, 14, 42], [118, 33, 23], [139, 51, 39],
+        [119, 68, 34], [142, 85, 49], [124, 103, 32],
+      ];
+      for (const [i, [x, z, h]] of east.entries()) {
+        const mat = sharedBuildMats[i % 4];
+        tower(mat, x, z, 11, h, 16);
+        tower(mat, x - 5.5, z + 1.7, 6, h - 3.4, 7);
+        tower(mat, x + 1.3, z - 3.1, 5, h + 2.1, 5);
+      }
+    }));
 
     // Symphony of Lights sweeping beams at sunset/night
     const beamColors = [0x7db8ff, 0xff8fb6, 0x7dffb2, 0xffd35c, 0xc792ff];

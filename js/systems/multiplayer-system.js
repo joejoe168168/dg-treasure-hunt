@@ -54,6 +54,7 @@ export class MultiplayerSystem {
 
     this.clientId = `p-${Math.random().toString(36).slice(2, 10)}`;
     this.roomCode = '';
+    this.roomGeneration = 0;
     this.enabled = false;
     this.botsEnabled = false;
     this.peers = new Map(); // id -> { data, group, model, tag, targetPos }
@@ -67,6 +68,8 @@ export class MultiplayerSystem {
 
     window.addEventListener('beforeunload', () => this.leaveRoom());
   }
+
+  get active() { return this.enabled || this.botsEnabled; }
 
   joinRoom(code, { withBots = false } = {}) {
     const cleaned = String(code || 'DG88').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 10) || 'DG88';
@@ -110,23 +113,31 @@ export class MultiplayerSystem {
     this.channel?.close();
     this.channel = null;
     this.enabled = false;
+    this.roomCode = '';
+    this.roomGeneration++;
+    this.seenEvents.clear();
+    this.currentEmote = '';
+    this.emoteUntil = 0;
     this.setBots(false);
-    for (const peer of this.peers.values()) {
-      this.scene.remove(peer.group);
-    }
-    this.peers.clear();
+    for (const id of this.peers.keys()) this.removePeer(id);
+  }
+
+  removePeer(id) {
+    const peer = this.peers.get(id);
+    if (!peer) return;
+    this.scene.remove(peer.group);
+    // Only dispose per-run resources, never shared avatar meshes/materials.
+    peer.tag.material.map?.dispose();
+    peer.tag.material.dispose();
+    peer.ring.geometry.dispose();
+    peer.ring.material.dispose();
+    this.peers.delete(id);
   }
 
   setBots(active) {
     this.botsEnabled = Boolean(active);
     if (!this.botsEnabled) {
-      for (const b of this.bots) {
-        const p = this.peers.get(b.id);
-        if (p) {
-          this.scene.remove(p.group);
-          this.peers.delete(b.id);
-        }
-      }
+      for (const b of this.bots) this.removePeer(b.id);
       this.bots = [];
       return;
     }
@@ -186,11 +197,7 @@ export class MultiplayerSystem {
   handleChannelMessage(msg) {
     if (!msg || msg.player?.id === this.clientId) return;
     if (msg.type === 'leave' && msg.id) {
-      const peer = this.peers.get(msg.id);
-      if (peer) {
-        this.scene.remove(peer.group);
-        this.peers.delete(msg.id);
-      }
+      this.removePeer(msg.id);
       return;
     }
     if (msg.type === 'state' && msg.player) {
@@ -201,6 +208,7 @@ export class MultiplayerSystem {
 
   async syncHttp({ announce = false, eventText = '' } = {}) {
     if (!this.enabled || !this.roomCode) return;
+    const generation = this.roomGeneration;
     const player = this.localPayload();
     const event = announce
       ? { text: `${player.name} 加入了房間 ${this.roomCode}！` }
@@ -213,6 +221,8 @@ export class MultiplayerSystem {
       });
       if (!res.ok) return;
       const data = await res.json();
+      // A slow response from a previous run must not repopulate the map.
+      if (!this.enabled || generation !== this.roomGeneration) return;
       if (Array.isArray(data?.players)) {
         const liveIds = new Set(data.players.map(p => p.id));
         for (const p of data.players) {
@@ -222,8 +232,7 @@ export class MultiplayerSystem {
         for (const [id, peer] of this.peers) {
           if (id.startsWith('bot-')) continue;
           if (!liveIds.has(id) && Date.now() - peer.lastSeen > 8000) {
-            this.scene.remove(peer.group);
-            this.peers.delete(id);
+            this.removePeer(id);
           }
         }
       }
@@ -241,7 +250,7 @@ export class MultiplayerSystem {
   upsertPeer(data) {
     let peer = this.peers.get(data.id);
     if (!peer || peer.variant !== data.variant) {
-      if (peer) this.scene.remove(peer.group);
+      if (peer) this.removePeer(data.id);
       const group = new THREE.Group();
       const model = createGirl(data.variant || 'classic');
       model.scale.setScalar(1.45 * (model.userData.baseScale || 1));
@@ -258,17 +267,18 @@ export class MultiplayerSystem {
 
       const tag = makeNameTagSprite(data.name, data.score, data.emote);
       group.add(tag);
-      group.position.set(data.x || 0, 0, data.z || -15);
+      group.position.set(data.x || 0, 0, data.z ?? -15);
       this.scene.add(group);
       peer = {
         id: data.id,
         variant: data.variant || 'classic',
         group,
         model,
+        ring,
         tag,
         data,
         targetX: data.x || 0,
-        targetZ: data.z || -15,
+        targetZ: data.z ?? -15,
         targetRy: data.ry || 0,
         lastSeen: Date.now(),
       };

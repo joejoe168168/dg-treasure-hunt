@@ -1015,6 +1015,9 @@ body[data-text-size="large"] #minigame-stage .minigame-choice-card p { font-size
   .arcade-footer { padding-top: 4px; }
   #minigame-stage .snack-canvas { --arcade-canvas-height: clamp(72px, calc(100cqh - 96px), 190px); }
   #minigame-stage .rhythm-canvas { --arcade-canvas-height: clamp(64px, calc(100cqh - 170px), 164px); }
+  #minigame-stage .bell-next-note:first-child + .rhythm-canvas {
+    --arcade-canvas-height: clamp(62px, calc(100cqh - 103px), 158px);
+  }
   #minigame-stage .viewfinder-canvas { --arcade-canvas-height: clamp(65px, calc(100cqh - 111px), 175px); }
 }
 

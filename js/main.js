@@ -9,7 +9,7 @@ import {
 } from './world.js';
 import { resetQuestionPool, recordQuestionResult, loadTopicMastery, CATEGORIES, DIFFICULTIES } from './questions.js';
 import { sfx, startBgm, toggleBgm, setMusicVolume, setEffectsVolume, stopAudio, playFerrySound } from './audio.js';
-import { IS_TOUCH, LOW_FX, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
+import { IS_TOUCH, configureSceneQuality, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -18,7 +18,7 @@ import {
   saveScore, loadBoard, renderBoard, fetchRemoteBoard, submitScore,
 } from './leaderboard.js';
 import { InputController, INPUT_ACTIONS, isGameShortcut } from './systems/input-controller.js';
-import { movementInView } from './systems/player-movement.js';
+import { bearingInView, movementInView } from './systems/player-movement.js';
 import { drawingPixelRatio } from './app/viewport.js';
 import { InteractionSystem } from './systems/interaction-system.js';
 import { GAME_CONFIG, STORAGE_KEYS } from './app/config.js';
@@ -73,6 +73,7 @@ const renderer = new THREE.WebGLRenderer({
   preserveDrawingBuffer: false, stencil: false,
 });
 let rendererPreset = chooseQualityPreset(renderer, QUALITY_PREFERENCE);
+configureSceneQuality(rendererPreset);
 renderer.shadowMap.enabled = rendererPreset.shadows;
 renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -110,6 +111,7 @@ function syncPostProcessing(preset) {
 }
 
 let lastViewport = {};
+let pausedFrameDirty = false;
 function syncViewport() {
   const width = canvas.clientWidth || Math.max(1, window.innerWidth);
   const height = canvas.clientHeight || Math.max(1, window.innerHeight);
@@ -120,6 +122,7 @@ function syncViewport() {
   if (lastViewport.width === width && lastViewport.height === height &&
       lastViewport.pixelRatio === pixelRatio && lastViewport.composer === composer) return;
 
+  pausedFrameDirty = true;
   camera.aspect = width / height;
   camera.fov = camera.aspect < 0.72 ? 68 : camera.aspect < 1 ? 60 : 55;
   camera.updateProjectionMatrix();
@@ -212,9 +215,10 @@ function refreshHudIdentity() {
  * object references (window.__dg.girl / InteractionSystem.player).
  */
 function applyCharacterVariant(variantId, announce = false) {
+  pausedFrameDirty = true;
   const spec = getCharacterVariant(variantId);
   state.characterVariant = spec.id;
-  try { localStorage.setItem(STORAGE_KEYS.character, spec.id); } catch { /* ignore */ }
+  savePreference(STORAGE_KEYS.character, spec.id);
 
   // Remove previous body children while keeping boostRing intact
   for (let i = girl.children.length - 1; i >= 0; i--) {
@@ -708,7 +712,7 @@ function startPacketRain() {
 }
 function updateRedPackets(dt) {
   const now = performance.now();
-  if (state.phase === 'play' && now > nextPacketRain) {
+  if (playfieldAvailable() && now > nextPacketRain) {
     nextPacketRain = now + 80000 + Math.random() * 30000;
     if (now > 15000) startPacketRain();
   }
@@ -717,7 +721,7 @@ function updateRedPackets(dt) {
     if (rp.m.position.y > 0.5) rp.m.position.y -= dt * 3.2;
     rp.m.rotation.y += dt * 2.5;
     const gone = now > rp.expire;
-    const grabbed = !gone && state.phase === 'play' &&
+    const grabbed = !gone && playfieldAvailable() &&
       Math.hypot(rp.m.position.x - girl.position.x, rp.m.position.z - girl.position.z) < 1.3 &&
       rp.m.position.y < 2.2;
     if (grabbed) {
@@ -729,6 +733,7 @@ function updateRedPackets(dt) {
     }
     if (gone || grabbed) {
       scene.remove(rp.m);
+      disposeObject3D(rp.m);
       redPackets.splice(i, 1);
     }
   }
@@ -1114,6 +1119,7 @@ function applyQualityLive(qualityPref) {
   const nextPreset = qualityPref === 'auto'
     ? chooseQualityPreset(renderer, 'auto')
     : (QUALITY_PRESETS[qualityPref] || rendererPreset);
+  if (nextPreset !== rendererPreset) configureSceneQuality(nextPreset, scene);
   rendererPreset = nextPreset;
   renderer.shadowMap.enabled = nextPreset.shadows;
   syncPostProcessing(nextPreset);
@@ -1121,7 +1127,14 @@ function applyQualityLive(qualityPref) {
   document.documentElement.dataset.qualityRuntime = nextPreset.name;
 }
 
+// Some mobile browsers expose localStorage but reject writes (e.g. quota).
+// The current run should remain playable even if preferences won't persist.
+function savePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* in-memory settings stay active */ }
+}
+
 function applySettings() {
+  pausedFrameDirty = true;
   document.body.classList.toggle('reduced-motion', settings.reducedMotion);
   $('reduced-motion-setting').checked = settings.reducedMotion;
   $('smooth-camera-setting').checked = settings.smoothCamera;
@@ -1141,7 +1154,7 @@ function applySettings() {
   setMusicVolume(settings.musicVolume);
   setEffectsVolume(settings.effectsVolume);
   applyLanguageCopy(document, settings.language);
-  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+  savePreference(STORAGE_KEYS.settings, JSON.stringify(settings));
 }
 applyCharacterVariant(savedVariant, false);
 applySettings();
@@ -1168,7 +1181,7 @@ function renderTutorial() {
   tutorialCard.classList.remove('hidden');
 }
 function beginTutorial() {
-  if (localStorage.getItem(STORAGE_KEYS.tutorial) === 'done') return;
+  try { if (localStorage.getItem(STORAGE_KEYS.tutorial) === 'done') return; } catch { /* show tutorial */ }
   tutorialStep = 0;
   renderTutorial();
 }
@@ -1176,13 +1189,13 @@ function advanceTutorial(expectedStep) {
   if (tutorialStep !== expectedStep) return;
   tutorialStep++;
   if (tutorialStep >= tutorialSteps.length) {
-    localStorage.setItem(STORAGE_KEYS.tutorial, 'done');
+    savePreference(STORAGE_KEYS.tutorial, 'done');
     toast('✅ 教學完成 Tutorial complete! 開始香江尋寶啦！', 3000);
   }
   renderTutorial();
 }
 $('tutorial-skip').addEventListener('click', () => {
-  localStorage.setItem(STORAGE_KEYS.tutorial, 'done');
+  savePreference(STORAGE_KEYS.tutorial, 'done');
   tutorialStep = -1;
   renderTutorial();
 });
@@ -1200,7 +1213,12 @@ function setPaused(paused) {
   if (paused && state.phase !== 'play') return;
   if (!paused && state.phase !== 'paused') return;
   state.phase = paused ? 'paused' : 'play';
-  if (paused) { clearPlayInput(); pauseSessionClock(state); renderMasterySummary(); }
+  if (paused) {
+    clearPlayInput();
+    pauseSessionClock(state);
+    renderMasterySummary();
+    pausedFrameDirty = true;
+  }
   else resumeSessionClock(state);
   $('settings-screen').classList.toggle('hidden', !paused);
 }
@@ -1229,6 +1247,7 @@ function applyCameraPreset(idx, announce = false) {
 }
 
 function resetCamera() {
+  pausedFrameDirty = true;
   cameraOrbit.yaw = 0;
   cameraOrbit.pitch = 0;
   cameraOrbit.zoom = 1.0;
@@ -1513,6 +1532,7 @@ let orbitPointer = null;
 
 function playfieldAvailable() { return state.phase === 'play' && !modalOverlayOpen; }
 function clearPlayInput() {
+  lastMovingFlag = false;
   input.clear();
   const captured = new Set([...activeTouches.keys(), orbitPointer, canvasPress?.id]);
   activeTouches.clear();
@@ -1764,7 +1784,9 @@ function updateObjectiveGuide() {
   }
   const dx = targetX - girl.position.x, dz = targetZ - girl.position.z;
   const inactive = performance.now() - lastPlayerActivity > 30000;
-  hudView.showObjective({ hint: targetHint, distance, angle: Math.atan2(dx, dz), inactive });
+  camera.getWorldDirection(screenForward);
+  const angle = bearingInView(dx, dz, screenForward.x, screenForward.z);
+  hudView.showObjective({ hint: targetHint, distance, angle, inactive });
   if (inactive && !inactivityHintShown) {
     inactivityHintShown = true;
     toast('💡 需要幫忙？按右邊燈泡睇最近寶箱提示！', 4000);
@@ -1802,7 +1824,14 @@ const quiz = new QuizSystem();
 function quizTime() { return DIFFICULTIES[state.difficulty].time; }
 function quizMult() { return DIFFICULTIES[state.difficulty].mult; }
 
+let questionAdvanceTimer = null;
+function cancelQuestionAdvance() {
+  clearTimeout(questionAdvanceTimer);
+  questionAdvanceTimer = null;
+}
+
 function openChest(chest) {
+  cancelQuestionAdvance();
   clearPlayInput();
   advanceTutorial(2);
   state.phase = 'quiz';
@@ -1837,6 +1866,8 @@ function showQuestion() {
 }
 
 function answer(choice, btn) {
+  if (state.phase !== 'quiz' || questionAdvanceTimer != null) return;
+  if (sessionHasExpired(state)) return showVictory({ timedOut: true });
   quiz.stopTimer();
   const q = quiz.current;
   quizView.lockAnswers(q.c, choice === q.c ? null : btn);
@@ -1871,7 +1902,11 @@ function answer(choice, btn) {
   }
   updateHUD();
 
-  setTimeout(() => {
+  // Quick Hunt may expire during feedback, including while rAF is suspended.
+  questionAdvanceTimer = setTimeout(() => {
+    questionAdvanceTimer = null;
+    if (state.phase !== 'quiz') return;
+    if (sessionHasExpired(state)) return showVictory({ timedOut: true });
     if (quiz.advance()) showQuestion();
     else finishChestQuiz();
   }, 1300);
@@ -1948,6 +1983,8 @@ function autoSaveProgress() {
 }
 
 $('chest-continue-btn').addEventListener('click', () => {
+  if (state.phase !== 'result') return;
+  if (sessionHasExpired(state)) return showVictory({ timedOut: true });
   sfx.click();
   quizView.hideResult();
   autoSaveProgress();
@@ -1960,6 +1997,9 @@ $('chest-continue-btn').addEventListener('click', () => {
 
 // ---------------- Victory & Zero-Leak Soft Replay ----------------
 function showVictory({ timedOut = false } = {}) {
+  if (state.phase === 'victory') return;
+  cancelQuestionAdvance();
+  clearPlayInput();
   state.phase = 'victory';
   if (mtrBusy) setKeepsakeOpen('mtr', false);
   state.sessionDeadline = 0;
@@ -1976,8 +2016,8 @@ function showVictory({ timedOut = false } = {}) {
 
   const diff = DIFFICULTIES[state.difficulty];
   const displayName = `${diff.emoji} ${state.playerName}`;
-  saveScore(displayName, state.score, elapsed);
-  renderBoard($('victory-lb-list'), loadBoard(), displayName);
+  const localBoard = saveScore(displayName, state.score, elapsed);
+  renderBoard($('victory-lb-list'), localBoard, displayName);
   syncRemoteScore(displayName, state.score, elapsed, state.difficulty).then((remote) => {
     if (remote) {
       renderBoard($('victory-lb-list'), remote, displayName);
@@ -2001,6 +2041,17 @@ function showVictory({ timedOut = false } = {}) {
 }
 
 function resetRunToStart() {
+  cancelQuestionAdvance();
+  multiplayer.leaveRoom();
+  hudView.updateMultiplayerHud(multiplayer);
+  setPrompt(null);
+  autosaveNotified = false;
+  dragonLuckAt = 0;
+  nextPacketRain = 0;
+  for (const { m } of redPackets) { scene.remove(m); disposeObject3D(m); }
+  redPackets.length = 0;
+  tutorialStep = -1;
+  renderTutorial();
   if (mtrBusy || !$('mtr-screen').classList.contains('hidden')) setKeepsakeOpen('mtr', false);
   quiz.reset();
   quizView.hideQuestion();
@@ -2158,8 +2209,8 @@ document.querySelectorAll('#session-row .diff-btn').forEach(btn => {
 });
 
 $('time-btn').addEventListener('click', () => {
-  // Note: verify.mjs toggles morning <-> night on click; if currently morning, toggle to night first, then sunset!
-  const next = state.timeMode === 'morning' ? 'night' : state.timeMode === 'night' ? 'morning' : 'morning';
+  // Preserve the first tap from morning to night, then visit sunset too.
+  const next = TIME_ORDER[(TIME_ORDER.indexOf(state.timeMode) + TIME_ORDER.length - 1) % TIME_ORDER.length];
   applyTimeMode(next);
   sfx.click();
 });
@@ -2187,11 +2238,13 @@ startBtn.addEventListener('click', () => {
   // Multiplayer room & optional classmate bots
   const mpEnabled = $('mp-enable-check')?.checked;
   const mpBots = $('mp-bots-check')?.checked;
-  if (mpEnabled || mpBots) {
+  if (mpEnabled) {
     const code = $('mp-room-input')?.value || 'DG88';
     multiplayer.joinRoom(code, { withBots: mpBots });
   } else {
+    // Choosing AI classmates alone must not announce a child to a shared room.
     multiplayer.leaveRoom();
+    multiplayer.setBots(mpBots);
   }
   hudView.updateMultiplayerHud(multiplayer);
 
@@ -2434,6 +2487,24 @@ function loop() {
   hudView.updateSessionClock(sessionSecondsRemaining(state, now));
   if (state.phase !== 'start' && state.phase !== 'victory' && sessionHasExpired(state, now)) {
     showVictory({ timedOut: true });
+  }
+
+  // Freeze the world behind settings; redraw once on entry/resize/quality
+  // changes. Keep reading the clock so resuming cannot create a giant step.
+  if (state.phase === 'paused') {
+    if (pausedFrameDirty) {
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
+      pausedFrameDirty = false;
+    }
+    return;
+  }
+
+  // These presentations cover the entire street. Keep room presence live,
+  // but skip street animation, collision, pickups, guidance and map painting.
+  if (arcadeCoverOpen || ferryBusy || mtrBusy) {
+    if (multiplayer.active) multiplayer.update(dt);
+    return;
   }
 
   const simulationActive = state.phase !== 'start';
@@ -2715,7 +2786,7 @@ function loop() {
   {
     const fast = now < (state.catWaveFast || 0);
     luckyCat.userData.arm.rotation.x = -0.6 + Math.sin(t * (fast ? 16 : 2.4)) * 0.5;
-    if (state.phase === 'play') {
+    if (playfieldAvailable()) {
       checkPhotoSpots();
       const dh = world.dragonHead;
       if (dh && now > dragonLuckAt &&
@@ -2732,7 +2803,7 @@ function loop() {
     if (!bauhiniaFound) {
       bauhinia.rotation.y = t * 1.2;
       bauhinia.position.y = Math.sin(t * 2) * 0.12;
-      if (state.phase === 'play' &&
+      if (playfieldAvailable() &&
           Math.hypot(bauhinia.position.x - girl.position.x, bauhinia.position.z - girl.position.z) < 2.2) {
         bauhiniaFound = true;
         bauhinia.visible = false;
@@ -2793,13 +2864,13 @@ function loop() {
     updateBuildingOcclusion();
   }
 
-  if (!arcadeCoverOpen && now - lastObjectiveUpdate >= GUIDANCE_UPDATE_INTERVAL) {
+  if (now - lastObjectiveUpdate >= GUIDANCE_UPDATE_INTERVAL) {
     lastObjectiveUpdate = now;
     updateObjectiveGuide();
     updateQuestBanner();
-    if (multiplayer.enabled) hudView.updateMultiplayerHud(multiplayer);
+    if (multiplayer.active) hudView.updateMultiplayerHud(multiplayer);
   }
-  if (!arcadeCoverOpen && state.phase !== 'start' && now - lastMinimapUpdate >= MINIMAP_UPDATE_INTERVAL) {
+  if (state.phase !== 'start' && now - lastMinimapUpdate >= MINIMAP_UPDATE_INTERVAL) {
     lastMinimapUpdate = now;
     hudView.drawMinimap({
       world, chests, player: girl, now,
@@ -2809,9 +2880,6 @@ function loop() {
       waypoint: state.waypoint,
     });
   }
-  // Keep the world state running (including multiplayer), but do not render
-  // WebGL behind the arcade or the opaque transit presentation.
-  if (arcadeCoverOpen || ferryBusy || mtrBusy) return;
   if (composer) composer.render();
   else renderer.render(scene, camera);
 
@@ -2857,7 +2925,7 @@ if (inspectViews[inspectKey]) {
 }
 
 window.__dg = {
-  girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, rendererPreset,
+  girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, get rendererPreset() { return rendererPreset; },
   coins, stars, gifts, foodStalls, npcs, dog, luckyCat, quiz, MTR_STATIONS, FERRY_PIERS,
   doInteract, activatePointerTarget, checkPickups, rideMtr, rideMtrTo, openMtrModal, rideStarFerry, showVictory, input, interactions,
   cameraOrbit, CAM_PRESETS, applyCameraPreset, settings, album, STAMP_DEFS, PHOTO_SPOTS, CHARACTER_VARIANTS,

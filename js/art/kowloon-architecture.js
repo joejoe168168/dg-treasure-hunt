@@ -7,7 +7,7 @@ import { partsFor } from './hk-landmark-models.js';
 const STONE = 0xe4d8bf, CREAM = 0xfbedd0, SHADE = 0x45545a, BRICK = 0x9e513e;
 const TAU = 2 * Math.PI;
 
-function panel(model, color, points, x, y, z, { yaw = 0, depth = 0, glass = false } = {}) {
+export function panel(model, color, points, x, y, z, { yaw = 0, depth = 0, glass = false } = {}) {
   const shape = new THREE.Shape();
   shape.moveTo(...points[0]);
   for (const point of points.slice(1)) shape.lineTo(...point);
@@ -17,7 +17,7 @@ function panel(model, color, points, x, y, z, { yaw = 0, depth = 0, glass = fals
   model.put(color, geo, glass);
 }
 
-function plane(model, color, x, y, z, w, h, yaw = 0, glass = false) {
+export function plane(model, color, x, y, z, w, h, yaw = 0, glass = false) {
   model.put(color, new THREE.PlaneGeometry(w, h).rotateY(yaw).translate(x, y, z), glass);
 }
 
@@ -36,14 +36,14 @@ function pointedArch(w, rise, leg) {
   return [[-r, 0], [r, 0], ...arch];
 }
 
-function stoneOpening(model, { x, y, z, w, leg, rise, yaw = 0, pointed = false, edge = STONE, light = 0x578994 }) {
+export function stoneOpening(model, { x, y, z, w, leg, rise, yaw = 0, pointed = false, edge = STONE, light = 0x578994 }) {
   const profile = pointed ? pointedArch : roundArch;
   panel(model, edge, profile(w, rise, leg), x, y, z, { yaw });
   panel(model, light, profile(w - 0.19, Math.max(0.1, rise - 0.13), leg - 0.13),
     x + 0.013 * Math.sin(yaw), y + 0.1, z + 0.013 * Math.cos(yaw), { yaw, glass: true });
 }
 
-function roof(model, color, x, z, w, d, at, ridge, yaw = 0) {
+export function roof(model, color, x, z, w, d, at, ridge, yaw = 0) {
   const dep = -d * 0.5;
   panel(model, color, [[-w / 2, 0], [0, ridge], [w / 2, 0], [w / 2, -0.16], [-w / 2, -0.16]],
     x + dep * Math.sin(yaw), at, z + dep * Math.cos(yaw), { yaw, depth: d });
@@ -60,7 +60,7 @@ function lathe(model, color, points, x, y, z, seg = 32) {
   model.put(color, new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), seg).translate(x, y, z));
 }
 
-function green(model, color, x, y, z, w = 1, h = 1, d = 1) {
+export function green(model, color, x, y, z, w = 1, h = 1, d = 1) {
   model.put(color, new THREE.DodecahedronGeometry(1, 0).scale(w, h, d).translate(x, y, z));
 }
 

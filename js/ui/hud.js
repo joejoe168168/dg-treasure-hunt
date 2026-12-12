@@ -4,6 +4,7 @@ export class GameHud {
     this.isTouch = isTouch;
     this.map = map;
     this.roads = roads;
+    this.mapLayers = new Map();
     this.score = document.getElementById('hud-score');
     this.streak = document.getElementById('hud-streak');
     this.chests = document.getElementById('hud-chests');
@@ -53,15 +54,23 @@ export class GameHud {
 
   updateMultiplayerHud(mp) {
     if (!this.mpHudCard) return;
-    this.mpHudCard.classList.toggle('hidden', !mp?.enabled);
-    if (!mp?.enabled) return;
-    if (this.mpRoomLabel) this.mpRoomLabel.textContent = `👯 房號 ${mp.roomCode}`;
+    this.mpHudCard.classList.toggle('hidden', !mp?.active);
+    if (!mp?.active) { this.lastPeerBoard = null; return; }
+    const label = mp.enabled ? `👯 房號 ${mp.roomCode}` : '🤖 AI 同學 · Local';
+    const board = mp.scoreboard().slice(0, 4);
+    const key = JSON.stringify([label, board]);
+    if (this.lastPeerBoard === key) return;
+    this.lastPeerBoard = key;
+    if (this.mpRoomLabel) this.mpRoomLabel.textContent = label;
     if (this.mpPeerList) {
-      const board = mp.scoreboard().slice(0, 4);
       this.mpPeerList.replaceChildren(...board.map(item => {
         const row = this.doc.createElement('div');
         row.className = 'mp-peer-row' + (item.self ? ' self' : '');
-        row.innerHTML = `<span>${item.name}</span><b>${item.score}</b>`;
+        const name = this.doc.createElement('span');
+        const score = this.doc.createElement('b');
+        name.textContent = item.name;
+        score.textContent = String(item.score);
+        row.append(name, score);
         return row;
       }));
     }
@@ -185,8 +194,17 @@ export class GameHud {
     };
   }
 
-  renderMapSurface(context, width, height, { world, chests, player, now, dog = null, photos = [], peers = [], waypoint = null, detailed = false }) {
-    context.clearRect(0, 0, width, height);
+  // Streets, footprints and labels are static. Cache one transparent canvas
+  // per size, keeping pins, players, chests and other live data out of it.
+  mapBase(world, width, height, detailed) {
+    const cached = this.mapLayers.get(detailed);
+    if (cached && cached.world === world && cached.items === world.minimapItems.length &&
+        cached.roads === this.roads.length && cached.canvas.width === width &&
+        cached.canvas.height === height) return cached.canvas;
+    const canvas = this.doc.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
     context.fillStyle = 'rgba(18, 22, 58, 0.94)';
     context.fillRect(0, 0, width, height);
 
@@ -276,6 +294,14 @@ export class GameHud {
       }
     }
 
+    this.mapLayers.set(detailed, { world, canvas, items: world.minimapItems.length, roads: this.roads.length });
+    return canvas;
+  }
+
+  renderMapSurface(context, width, height, { world, chests, player, now, dog = null, photos = [], peers = [], waypoint = null, detailed = false }) {
+    context.clearRect(0, 0, width, height);
+    context.drawImage(this.mapBase(world, width, height, detailed), 0, 0);
+
     // Unopened active chests (pulsing gold)
     const pulse = .6 + Math.sin(now / 250) * .4;
     for (const chest of chests) {
@@ -323,6 +349,7 @@ export class GameHud {
       context.beginPath(); context.arc(px, py, detailed ? 5.5 : 3.8, 0, 7); context.fill();
       if (detailed && peer.name) {
         context.fillStyle = '#5cffe8';
+        context.textAlign = 'center';
         context.font = 'bold 11px sans-serif';
         context.fillText(peer.name, px, py - 9);
       }

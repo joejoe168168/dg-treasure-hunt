@@ -5,12 +5,14 @@ export const ARCADE_REWARDS = {
   snacks: { min: 40, max: 220, boostMs: 10000 },
   ferry: { min: 45, max: 220, boostMs: 8000 },
   detective: { min: 0, max: 240, boostMs: 0 },
+  tram: { min: 0, max: 120, boostMs: 0, required: 3 },
+  dimsum: { min: 0, max: 100, boostMs: 0, required: 4 },
 };
 
 export function arcadeReward(kind, score, successes) {
-  const { min, max, boostMs } = ARCADE_REWARDS[kind];
+  const { min, max, boostMs, required = 1 } = ARCADE_REWARDS[kind];
   // Keep the beginner-friendly participation floor, but never reward inactivity.
-  return successes > 0
+  return successes >= required
     ? { points: Math.max(min, Math.min(max, score)), boostMs }
     : { points: 0, boostMs: 0 };
 }

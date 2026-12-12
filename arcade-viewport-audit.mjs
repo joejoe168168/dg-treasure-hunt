@@ -14,7 +14,7 @@ const fixtures = [
   { width: 844, height: 390, touch: true },
   { width: 768, height: 1024, touch: true },
 ];
-const games = ['postcards', 'bells', 'snacks', 'ferry', 'detective'];
+const games = ['postcards', 'bells', 'snacks', 'ferry', 'detective', 'tram', 'dimsum'];
 const tempRoot = await realpath(os.tmpdir());
 const temp = await realpath(await mkdtemp(path.join(tempRoot, 'dg-arcade-view-')));
 assert.equal(path.dirname(temp), tempRoot);
@@ -23,7 +23,7 @@ let server, http, browser;
 const errors = [];
 
 const boxes = [
-  '.minigame-choice-card', '.snack-canvas', '.bell-btn', '.mg-song-pill',
+  '.hk-tile', '.hk-action', '.minigame-choice-card', '.snack-canvas', '.bell-btn', '.mg-song-pill',
   '.snack-pad-btn', '[data-arcade-start]', '[data-arcade-target]', '[data-postcard-choice]',
 ].join(',');
 const within = (a, b) => a?.width > 0 && a.x >= b.x - 2 && a.y >= b.y - 2 &&
@@ -68,11 +68,13 @@ function verifyLayout(layout, label) {
 }
 
 try {
+  // Keep Vite's client socket on this test's ephemeral loopback port, never on shared 24678.
+  http = createHttpServer();
   server = await createServer({
     root: process.cwd(), cacheDir: path.join(temp, 'vite'), logLevel: 'error',
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: { server: http }, watch: null },
   });
-  http = createHttpServer(server.middlewares);
+  http.on('request', server.middlewares);
   await new Promise((resolve, reject) => http.once('error', reject).listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${http.address().port}`;
   browser = await puppeteer.launch({
@@ -145,7 +147,18 @@ try {
         assert.ok(await page.$eval('.bell-next-note', cue => cue.getClientRects().length > 0 && cue.textContent.trim().length > 0));
       }
 
-      if (game === 'postcards') {
+      if (game === 'tram' || game === 'dimsum') {
+        const targets = await page.$$eval('.hk-tile, .hk-action', buttons => buttons.map(button => {
+          const { x, y, width, height, right, bottom } = button.getBoundingClientRect();
+          return { x, y, width, height, right, bottom };
+        }));
+        assert.ok(targets.length >= 4);
+        for (const target of targets) {
+          assert.ok(target.width >= 44 && target.height >= 44, gameLabel + ': puzzle targets >=44px');
+          assert.ok(within(target, initial.panel), gameLabel + ': puzzle buttons are visible ' + JSON.stringify({ target, panel: initial.panel }));
+        }
+        await press('.hk-tile');
+      } else if (game === 'postcards') {
         await press('[data-postcard-action="hint"]');
         assert.ok(await page.$eval('#minigame-stage [role="status"]', x => x.textContent.length > 2));
       } else {
@@ -157,7 +170,7 @@ try {
         verifyLayout(live, gameLabel + ' active');
         assert.ok(within(live.canvas, live.panel), `${gameLabel}: active canvas clipped ${JSON.stringify({ canvas: live.canvas, panel: live.panel })}`);
         if (touch) for (const pad of live.pads) {
-          assert.ok(within(pad, live.panel) && pad.height >= 43, `${gameLabel}: touch pad clips or is too small`);
+          assert.ok(within(pad, live.panel) && pad.height >= 43, `${gameLabel}: touch pad clips or is too small ${JSON.stringify({ pad, panel: live.panel })}`);
         }
       }
 
@@ -181,13 +194,13 @@ try {
     await page.waitForFunction(() => window.__worldDrawAudit > 0);
     if (!touch) assert.equal(await page.evaluate(() => document.activeElement.id), 'minigame-open-btn');
     await page.close();
-    console.log(`${label}: arcade lobby + all five games, focus and no background 3D draws`);
+    console.log(`${label}: arcade lobby + all seven games, focus and no background 3D draws`);
   }
   assert.deepEqual(errors, []);
-  console.log('Arcade viewport audit passed (25 games across five browser profiles).');
+  console.log('Arcade viewport audit passed (35 games across five browser profiles).');
 } finally {
   await browser?.close();
-  if (http?.listening) await new Promise(resolve => http.close(resolve));
   await server?.close();
+  if (http?.listening) await new Promise(resolve => http.close(resolve));
   await rm(temp, { recursive: true, force: true });
 }

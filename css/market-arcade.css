@@ -1,0 +1,97 @@
+/* Untimed neighbourhood games. All controls remain native buttons. */
+#minigame-stage [data-game-id="tram"] { border-color: #80c0b5; background: #ebfaf4; }
+#minigame-stage [data-game-id="dimsum"] { border-color: #eeb384; background: #fff5dc; }
+#minigame-stage :is([data-game-id="tram"], [data-game-id="dimsum"]):hover { border-color: var(--dg-blue); }
+
+.hk-puzzle {
+  display: grid; justify-items: center; align-items: center; gap: 10px;
+  background: #e4f2e9; color: #0d4645; border-radius: 17px; padding: 11px;
+  font: 700 14px/1.4 var(--font-ui); margin-bottom: 5px;
+}
+.hk-puzzle-info { width: 100%; min-width: 0; display: grid; gap: 5px; justify-items: center; }
+.hk-puzzle-title { font-size: 17px; line-height: 1.3; }
+.hk-board { display: grid; position: relative; min-width: 0; }
+.hk-board svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.hk-puzzle button {
+  cursor: pointer; border: 0; min-width: 0; min-height: 44px; touch-action: manipulation;
+  font-family: inherit; font-weight: 800; color: inherit; background: none;
+}
+.hk-puzzle .hk-action {
+  padding: 5px 12px; background: #0c5a54; border-radius: 12px; font-size: inherit;
+  color: white; min-width: min(100%, 160px); box-shadow: 0 3px 0 #063b38; margin-bottom: 3px;
+}
+.hk-action[data-tram-action]:not([data-tram-action="hint"]) { background: #ad3b26; box-shadow: 0 3px 0 #6c3023; }
+.hk-tile { position: relative; isolation: isolate; }
+.hk-tile:focus-visible { z-index: 3; outline-offset: -2px; outline: 3px solid #d01e5c; box-shadow: none; }
+.hk-tile .hk-number {
+  display: grid; place-items: center; position: absolute; top: 3px; left: 3px;
+  font: 800 clamp(11px, 2.8vmin, 14px)/1 var(--font-ui); color: white;
+  border-radius: 5px; background: #244452; width: 1.35em; height: 1.35em;
+}
+.hk-tram .hk-board {
+  width: min(100%, 390px); aspect-ratio: 4 / 3;
+  grid-template-columns: 1fr 2fr 2fr 2fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.hk-tram .hk-tile {
+  color: #a8babb; background: #fef6df; box-shadow: inset 0 0 0 1px #c3cdbf;
+  border-radius: 8px; overflow: hidden;
+}
+.hk-tram .hk-tile svg { transition: transform .18s ease-out; }
+.hk-tram .hk-tile.hk-powered { background: #baead2; color: #ef9c18; }
+.hk-tram .hk-tile.hk-suggested::after {
+  content: '↻'; position: absolute; top: 0; right: 0;
+  display: grid; place-items: center; color: white; background: #a32b22;
+  width: 1.3em; height: 1.3em; border-radius: 4px; font-size: clamp(16px,3.8vmin,24px);
+}
+.hk-building { display: grid; padding: 5%; }
+.hk-platform { display: grid; align-items: center; min-width: 0; }
+.hk-platform svg { height: auto; }
+.hk-journey { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.hk-tram .hk-board:has(.hk-journey) .hk-platform { visibility: hidden; }
+.hk-tram .hk-tile:disabled { cursor: default; opacity: 1; }
+
+.hk-dimsum {
+  background-color: #fff0cf; color: #69371e;
+  background-image: linear-gradient(45deg, #c1642110 25%, transparent 25%, transparent 75%, #c1642110 75%),
+    linear-gradient(45deg, #c1642110 25%, transparent 25%, transparent 75%, #c1642110 75%);
+  background-size: 18px 18px; background-position: 0 0, 9px 9px;
+}
+/* Reserve both lines so the baskets don't jump between touches. */
+.hk-dimsum .hk-hint { min-height: 2.8em; }
+.hk-dimsum .hk-board {
+  width: min(100%, 480px); grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px;
+}
+.hk-dimsum .hk-tile { aspect-ratio: 1; border-radius: 50%; }
+.hk-dimsum .hk-number {
+  width: 1.55em; height: 1.55em; border-radius: 50%;
+  background: #963e1f; box-shadow: 0 0 0 2px #ffeab1;
+}
+.hk-dimsum [data-state="closed"] .hk-number {
+  inset: 50% auto auto 50%; transform: translate(-50%, -50%); font-size: clamp(14px,3.8vmin,23px);
+}
+.hk-dimsum [data-state="open"] svg { animation: hk-lid-open .19s ease-out; }
+.hk-dimsum [data-state="matched"] { cursor: default; }
+.hk-dimsum [data-state="matched"] .hk-number { background: #106e51; }
+@keyframes hk-lid-open { from { transform: scale(.72); } to { transform: scale(1); } }
+@media (hover: hover) {
+  .hk-tram .hk-tile:hover:not(:disabled) { box-shadow: inset 0 0 0 3px #0c655a; }
+  .hk-dimsum .hk-tile:hover:not([aria-disabled="true"]) { background: #ffd675; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hk-dimsum [data-state="open"] svg { animation: none; }
+  .hk-tram .hk-tile svg { transition: none; }
+}
+body[data-text-size="large"] .hk-puzzle { font-size: 16px; }
+@media (min-width: 570px) {
+  .hk-puzzle { grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); }
+  .hk-puzzle-info { gap: 10px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hk-puzzle { grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); padding: 5px; gap: 6px; }
+  .hk-puzzle-info { gap: 4px; font-size: 12px; }
+  .hk-puzzle-title { font-size: 14px; }
+  .hk-tram .hk-board { width: min(100%, clamp(180px, calc(133cqh - 15px), 390px)); }
+  /* Reserve both lines so the baskets don't jump between touches. */
+.hk-dimsum .hk-hint { min-height: 2.8em; }
+.hk-dimsum .hk-board { width: min(100%, clamp(200px, calc(200cqh - 30px), 416px)); }
+}
