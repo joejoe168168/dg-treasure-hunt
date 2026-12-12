@@ -1,6 +1,12 @@
 export const INPUT_ACTIONS = Object.freeze({
-  move: 'move', interact: 'interact', pause: 'pause', cameraReset: 'cameraReset',
+  move: 'move', interact: 'interact', cycle: 'cycle', pause: 'pause', cameraReset: 'cameraReset',
 });
+
+const KEY_ACTION = new Map([
+  ['Enter', INPUT_ACTIONS.interact], ['NumpadEnter', INPUT_ACTIONS.interact],
+  ['KeyE', INPUT_ACTIONS.interact], ['KeyT', INPUT_ACTIONS.interact],
+  ['KeyQ', INPUT_ACTIONS.cycle], ['Escape', INPUT_ACTIONS.pause], ['KeyR', INPUT_ACTIONS.cameraReset],
+]);
 
 const MOVE_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
@@ -15,8 +21,27 @@ export function isGameShortcut(event, { allowEscapeFromEditor = false } = {}) {
   return !target?.isContentEditable && !target?.closest?.(EDITOR);
 }
 
+// Only opt in the quiz grid, shuttle buttons and station list. Other dialogs
+// (including music and arcade games) keep their own keyboard semantics.
+export function bindChoiceKeys(group, { grid = false } = {}) {
+  group.addEventListener('keydown', event => {
+    if (!isGameShortcut(event) || !/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(event.code)) return;
+    const choices = [...group.querySelectorAll('button:enabled')];
+    const index = choices.indexOf(event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const size = choices.length;
+    const columns = grid ? choices.filter(btn => btn.offsetTop === choices[0].offsetTop).length : 1;
+    const offsets = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns };
+    const next = event.code === 'Home' ? 0 : event.code === 'End' ? size - 1
+      : (index + offsets[event.code] + size) % size;
+    choices[next].focus();
+  });
+}
+
 export class InputController {
-  constructor({ onAction, canAction, eventWindow = window, eventDocument = document }) {
+  constructor({ onAction, canAction, playfield, eventWindow = window, eventDocument = document }) {
     this.keys = new Set();
     this.joy = { dx: 0, dy: 0, cx: 0, cy: 0, id: null, moved: false };
     this.onAction = onAction;
@@ -26,16 +51,25 @@ export class InputController {
       if (!isGameShortcut(event, { allowEscapeFromEditor: true })) return;
       if (MOVE_KEYS.has(event.code)) {
         if (!this.canAction(INPUT_ACTIONS.move)) return;
+        if (!event.repeat && playfield && eventDocument.activeElement !== playfield) {
+          playfield.focus({ preventScroll: true });
+        }
         this.keys.add(event.code);
         event.preventDefault();
         return;
       }
-      const action = event.code === 'KeyE' ? INPUT_ACTIONS.interact
-        : event.code === 'Escape' ? INPUT_ACTIONS.pause
-          : event.code === 'KeyR' ? INPUT_ACTIONS.cameraReset : null;
+      const enter = event.code === 'Enter' || event.code === 'NumpadEnter';
+      const control = event.target?.closest?.('button, a[href], [role="button"], summary');
+      if (enter && control) {
+        // Preserve native controls, but don't let a held key answer the next
+        // question or select a destination as a new dialog receives focus.
+        if (event.repeat && control.closest('#hud, [role="dialog"]')) event.preventDefault();
+        return;
+      }
+      const action = KEY_ACTION.get(event.code);
       if (action && this.canAction(action)) {
         event.preventDefault();
-        if (!event.repeat) this.onAction(action);
+        if (!event.repeat) this.onAction(action, event.code);
       }
     });
     eventWindow.addEventListener('keyup', event => { this.keys.delete(event.code); });

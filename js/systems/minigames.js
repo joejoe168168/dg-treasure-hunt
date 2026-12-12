@@ -172,6 +172,9 @@ export class MiniGameManager {
   open(kind = 'menu') {
     if (!this.modal) return;
     this.stopCurrent();
+    // Gate street music for the whole overlay. Switching songs, replaying or
+    // returning to the picker must not restart it between games.
+    this.sfx?.setMusicFocus?.('arcade', true);
     this.modal.classList.remove('hidden');
     if (kind === 'bells') this.startBells();
     else if (kind === 'snacks') this.startSnacks();
@@ -187,6 +190,7 @@ export class MiniGameManager {
     this.pendingBoostMs = 0;
     this.stopCurrent();
     this.modal?.classList.add('hidden');
+    this.sfx?.setMusicFocus?.('arcade', false);
     // Reading results or starting a replay must not waste the street boost.
     if (boostMs) this.onReward?.({ kind: 'arcade-boost', points: 0, boostMs });
     this.onClose?.();
@@ -359,7 +363,9 @@ export class MiniGameManager {
     canvas.width = 460;
     canvas.height = 205;
     canvas.className = 'snack-canvas rhythm-canvas';
-    this.stageEl.appendChild(canvas);
+    const instrument = this.doc.createElement('div');
+    instrument.className = 'bell-instrument';
+    instrument.appendChild(canvas);
     const ctx = canvas.getContext('2d');
 
     const row = this.doc.createElement('div');
@@ -370,14 +376,17 @@ export class MiniGameManager {
       b.className = 'bell-btn';
       b.style.setProperty('--bell-color', n.color);
       b.dataset.bellLane = n.key;
-      b.innerHTML = `<span class="bell-emoji">🔔</span><b>${n.label}</b>`;
+      b.setAttribute('aria-label', n.label);
+      b.setAttribute('aria-keyshortcuts', n.key);
+      b.innerHTML = `<kbd>${n.key}</kbd><b>${n.note}</b>`;
       // Finish on native click, not pointerdown: replacing the last bell mid-tap
       // can retarget touch-up to the newly mounted Back button.
       b.addEventListener('click', () => hitLane(idx), { signal: round.signal });
       row.appendChild(b);
       return b;
     });
-    this.stageEl.append(row, this.makeBackMenuButton());
+    instrument.appendChild(row);
+    this.stageEl.append(instrument, this.makeBackMenuButton());
 
     const fallTime = 1.55; // seconds from top of highway to hitY
     const hitY = 172;
@@ -540,7 +549,7 @@ export class MiniGameManager {
         ctx.lineWidth = 2.5;
         ctx.stroke();
         ctx.fillStyle = '#141a3a';
-        ctx.font = 'bold 13px "Segoe UI", sans-serif';
+        ctx.font = 'bold 17px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(spec.key, nx, ny + 1);
@@ -612,7 +621,7 @@ export class MiniGameManager {
       : '先選歌曲，準備好才開始。也可先慢慢練習。 · Start when ready, or practise with no timer first.');
     // Keep all seven keys in view on short screens. Song changes still work below
     // the instrument, with tab order matching the new layout during playback.
-    start.addEventListener('click', () => row.after(songBar), { once: true, signal: round.signal });
+    start.addEventListener('click', () => instrument.after(songBar), { once: true, signal: round.signal });
   }
 
   // ==========================================================

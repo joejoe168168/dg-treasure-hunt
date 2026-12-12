@@ -32,12 +32,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addLandmarks, addSign, addHkStreetSign, signTexture, SIGN_DUAL_GEO, loadHeroGlb, loadGlbTemplate, LANDMARK_ZONES } from './landmarks.js';
 import { LOW_FX, pointLight } from './quality.js';
 import { UpdateScheduler } from './systems/update-scheduler.js';
+import { WEST_PARK, waterBarriers } from './systems/harbour-route.js';
+import { westernHarbour } from './art/western-harbour.js';
 import { createStarFerryExterior, crossingGeometry, createHongKongRidge, createPeakTowerExterior } from './art/hk-landmark-models.js';
 import { createTempleStreetGate, createStreetMarket, MARKET_PITCHES } from './art/heritage-streets.js';
 
 export const MAP = {
   minX: -108, maxX: 96,
-  minZ: -234, maxZ: 290,     // Yau Tsim Mong (MK -> YMT -> Jordan -> TST): -234..130 | Harbour: 130..216 | Central: 216..290
+  minZ: -234, maxZ: 290,     // Kowloon: -234..130 | Island: 216..290, with the western park extending to 201
 };
 
 const rng = (() => { let s = 1337; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
@@ -459,7 +461,7 @@ export const ROADS = [
 export const FERRY_PIERS = [
   { id: 'tst',      x: -86, z: 109, destX: -42, destZ: 231, name: '尖沙咀天星碼頭 TST Star Ferry Pier', destName: '中環7號碼頭 Central Pier 7' },
   { id: 'central',  x: -42, z: 230, destX: -86, destZ: 108, name: '中環7號碼頭 Central Pier 7', destName: '尖沙咀天星碼頭 TST Pier' },
-  { id: 'tst-prom', x: -34, z: 122, destX: -42, destZ: 231, name: '海濱遊戲捷徑 Harbour Shortcut', destName: '中環7號碼頭 Central Pier 7' },
+  { id: 'tst-prom', x: -33, z: 122, destX: -42, destZ: 231, name: '海濱遊戲捷徑 Harbour Shortcut', destName: '中環7號碼頭 Central Pier 7' },
 ];
 
 // ------------------------------------------------------------
@@ -483,7 +485,7 @@ export async function createWorld(scene, renderer = null, stage = () => {}) {
     world.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, lowOnly });
 
   // Victoria Harbour water boundary (blocks walking on water; camera glides freely over it!)
-  world.colliders.push({ minX: -140, maxX: 140, minZ: 130.2, maxZ: 215.8, lowOnly: true });
+  world.colliders.push(...waterBarriers());
 
   // ---------------- Sky Dome / Fog / Lights / PBR Environment ----------------
   const hemi = new THREE.HemisphereLight(0x6b7ad9, 0x3a3050, 1.4);
@@ -1410,16 +1412,29 @@ export async function createWorld(scene, renderer = null, stage = () => {}) {
     promCentral.receiveShadow = true;
     scene.add(promCentral);
 
+    // West of Pier 7: keep the pedestrian gate open and all scenery in three
+    // vertex-colour batches plus one shared two-sided sign. No GLBs or lights.
+    const park = westernHarbour();
+    const plaque = new THREE.Mesh(SIGN_DUAL_GEO, new THREE.MeshBasicMaterial({
+      map: signTexture('西營盤 · 中山紀念公園', '#fff1cd', '#154b4d', 42, 'SUN YAT SEN MEMORIAL PARK'),
+    }));
+    plaque.position.set(-82, 4.99, 232);
+    plaque.scale.set(6.13, 1.32, 2.82);
+    park.entrance.add(plaque);
+    scene.add(park.promenade, park.entrance, park.tower);
+    world.colliders.push(...park.solids);
+    world.occluders.push(...park.occluders);
+    world.minimapItems.push({ x: park.tower.position.x, z: park.tower.position.z, color: '#f4d099', r: 3 });
+
     // Granite Seawall Coping & Harbourfront Railings (TST & Central)
     const seawallM = new THREE.MeshStandardMaterial({ color: 0x9a958d, roughness: 0.78 });
     const railM = new THREE.MeshStandardMaterial({ color: 0x9ab0c4, metalness: 0.65, roughness: 0.35 });
-    for (const rz of [129.8, 216.2]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(230, 0.65, 0.75), seawallM);
-      wall.position.set(-2, -0.08, rz);
-      scene.add(wall);
-      const topBar = new THREE.Mesh(new THREE.BoxGeometry(226, 0.10, 0.12), railM);
-      topBar.position.set(-2, 1.08, rz);
-      scene.add(topBar);
+    const shores = [[-117, 113, 129.8], [-117, WEST_PARK.minX, 216.2], [WEST_PARK.maxX, 113, 216.2]];
+    for (const [height, depth, y, material] of [[0.65, 0.75, -0.08, seawallM], [0.1, 0.12, 1.08, railM]]) {
+      const runs = shores.map(([a, b, rz]) => new THREE.BoxGeometry(b - a, height, depth)
+        .translate((a + b) / 2, y, rz));
+      scene.add(new THREE.Mesh(mergeGeometries(runs, false), material));
+      runs.forEach(g => g.dispose());
     }
 
     // Sparkling Victoria Harbour Water (z = 130..216, y = -0.35m -> never touches land!)
@@ -1888,11 +1903,11 @@ export async function createWorld(scene, renderer = null, stage = () => {}) {
 }
 
 // ============================================================
-// 28 Landmark Treasure Chests:
+// 30 landmark chests. Array indices are stable IDs. Append, never re-sort.
 //   [0..15]  Default 16 All-District Classic Hunt — includes
 //            TST, Jordan (DGJS!), Yau Ma Tei, Mong Kok AND
 //            3 Treasures on Hong Kong Island Central!
-//   [16..27] 12 Additional Landmarks for 28-Chest Grand HK Hunt!
+//   [16..29] Grand Hunt additions. Indices 13–15, 25 and 29 are on the island.
 // ============================================================
 export const CHEST_SPOTS = [
   // Default 16 (indices 0..15 — spans ALL districts including Central HK Island & DGJS!)
@@ -1912,7 +1927,7 @@ export const CHEST_SPOTS = [
   { x: -42,  z: 235,  hint: '中環天星碼頭 Central Pier 7', district: 'central' },
   { x: -8,   z: 237,  hint: '香港摩天輪 HK Observation Wheel', district: 'central' },
   { x: 46,   z: 256,  hint: '中銀大廈 Bank of China Tower', district: 'central' },
-  // Expanded +12 (indices 16..27 — Grand 28-Chest Yau Tsim Mong + Central HK Hunt!)
+  // Original Grand route, unchanged (indices 16..27).
   { x: -48,  z: 108,  hint: '文化中心 Cultural Centre', district: 'tst' },
   { x: -60,  z: 93,   hint: '1881 Heritage 前水警總部', district: 'tst' },
   { x: -20,  z: 24,   hint: 'iSQUARE 國際廣場', district: 'tst' },
@@ -1925,6 +1940,9 @@ export const CHEST_SPOTS = [
   { x: 14,   z: 257,  hint: '皇后像廣場及滙豐 Statue Sq & HSBC', district: 'central' },
   { x: -73,  z: -54,  hint: '西九戲曲中心及高鐵站 Xiqu & HSR', district: 'jordan' },
   { x: 70,   z: -15,  hint: '尖東香港科學館 HK Science Museum', district: 'tst' },
+  // Two outlying stops: north-west Mong Kok and the western harbourfront.
+  { x: -83,  z: -223.7, hint: '旺角雷生春 Lui Seng Chun', district: 'mk' },
+  { x: -82,  z: 207,  hint: '西營盤中山紀念公園 Sun Yat Sen Memorial Park', district: 'central' },
 ];
 
 export const STAR_SPOTS = [

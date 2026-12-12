@@ -1,0 +1,181 @@
+/* School UI is loaded with the tour, never with the city or name screen. */
+#school-screen {
+  position: fixed; inset: 0; z-index: 66;
+  --navy: #183853; --mint: #bcf3da; --gold: #ffdf7e;
+  --top: max(9px, env(safe-area-inset-top));
+  --bottom: max(10px, env(safe-area-inset-bottom));
+  --left: max(10px, env(safe-area-inset-left));
+  --right: max(10px, env(safe-area-inset-right));
+  color: var(--navy); text-align: center; isolation: isolate;
+}
+#school-screen [hidden] { display: none !important; }
+#school-screen:not(.hidden) ~ #orientation-hint { display: none; }
+.school-trip, #school-places, #school-game {
+  position: absolute; inset: 0; overflow: hidden;
+}
+.school-trip {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: linear-gradient(to bottom, #243f5f22, transparent 22%, transparent 75%, #18385325);
+}
+.school-trip button, #school-places button, .school-wait button {
+  font: 800 15px/1.18 var(--font-ui); color: var(--navy);
+  border-radius: 16px; border: 2px solid #fff;
+  min-width: 44px; min-height: 44px; cursor: pointer;
+  background: #fffefa; box-shadow: 0 3px 0 #173d5850, 0 4px 12px #163c5321;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.school-trip button:hover:not(:disabled), #school-places button:hover, .school-wait button:hover {
+  border-color: var(--gold);
+}
+.school-trip button:active:not(:disabled), #school-places button:active { translate: 0 1px; }
+.school-trip button:focus-visible, #school-places button:focus-visible, .school-wait button:focus-visible {
+  outline: 3px solid #ffcd40; outline-offset: 2px; box-shadow: 0 0 0 6px #183853;
+}
+.school-trip small, #school-places small {
+  display: block; font: 650 .82em/1.15 var(--font-ui); margin-top: 3px;
+}
+.school-head {
+  margin: 0 auto; width: min(100%, 890px); position: relative;
+  display: grid; grid-template-columns: 1fr 2.9fr 1fr; align-items: center;
+  padding: 7px 10px; color: #fff;
+  background: linear-gradient(110deg, #123758, #164960 58%, #133458);
+  border: 2px solid #fff8d0; border-radius: 23px;
+  box-shadow: 0 4px 0 #153d6240, 0 6px 16px #132b4230;
+}
+.school-head button { padding: 6px 13px; display: flex; gap: 9px; align-items: center; justify-content: center; }
+.school-head button:first-child { justify-self: start; background: var(--mint); }
+.school-head button:last-child { justify-self: end; }
+.school-head button span { font-size: 21px; }
+.school-location > span { color: var(--gold); font: 800 11px/1.1 var(--font-ui); letter-spacing: .13em; }
+.school-location h2 { margin: 2px 0 0; font: 850 clamp(16px, 2vw, 22px)/1.13 var(--font-ui); }
+.school-location h2 small { display: inline; margin-left: .55em; color: var(--mint); font-size: .8em; }
+.school-stage { min-width: 0; position: relative; }
+.school-field { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+.school-field:focus-visible { outline: none; box-shadow: none; }
+.school-field.is-walking { cursor: grabbing; }
+.school-stage .school-progress {
+  position: absolute; top: 13px; left: 4px; background: #fff8df; padding: 4px 12px 4px 9px;
+  display: flex; align-items: center; gap: .35em; border-radius: 30px;
+}
+.school-progress span { font-size: 22px; color: #a55c03; }
+.school-stage .school-lens {
+  position: absolute; top: 13px; right: 4px; padding: 4px 12px;
+  border-radius: 30px; background: #fffef7f2; font-size: 14px;
+}
+.school-stage .school-lens:disabled { visibility: hidden; }
+.school-stage .school-progress:disabled { opacity: 1; cursor: default; }
+.school-stage .school-progress.is-found { background: var(--mint); }
+.school-progress b { font-size: 12px; }
+.school-stage .school-star {
+  position: absolute; width: clamp(44px, 6vw, 59px); aspect-ratio: 1; padding: 2px;
+  transform: translate(-50%, -50%); background: none; border: 0; box-shadow: none;
+  filter: drop-shadow(0 3px 1px #9a5414ad) drop-shadow(0 0 8px #ffcf57);
+}
+.school-star svg { display: block; animation: school-spark 2.2s ease-in-out infinite; }
+@keyframes school-spark { 50% { transform: translateY(-4px) rotate(7deg); } }
+.school-stage .school-step {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  border-radius: 20px; width: 48px; height: 58px;
+  font: 600 37px/1 Arial, sans-serif; padding: 0 0 5px; background: #fffef5ee;
+}
+.school-step[data-school-prev] { left: 3px; }
+.school-step[data-school-next] { right: 3px; }
+#school-walk-help {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: 99%;
+  width: max-content; padding: 5px 14px; border-radius: 20px; font-size: 13px; font-weight: 750;
+  line-height: 1.25; color: #fff; background: #163852dc; pointer-events: none;
+}
+.school-tray {
+  display: flex; gap: clamp(5px, 1.2vw, 13px); justify-content: center; width: min(100%, 840px); margin: 0 auto;
+}
+.school-tray button {
+  display: flex; justify-content: center; align-items: center; gap: 9px;
+  flex: 1 1 0; max-width: 300px; min-width: 0; padding: 10px;
+  background: #fffdf4; border-color: #fff;
+  font-size: clamp(15px, 1.8vw, 18px);
+}
+.school-tray button:first-child { background: var(--gold); }
+.school-tray button:nth-child(2) { background: var(--mint); }
+.school-tray kbd, .school-tray i {
+  display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0;
+  background: #ffffffbd; color: inherit; border-radius: 8px;
+  font: 800 14px/1 var(--font-ui);
+}
+.school-tray i { border-radius: 50%; font-size: 10px; background: var(--navy); color: white; }
+.school-tray small { font-size: .8em; }
+.school-status, .school-wait {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  flex-flow: column; gap: 14px; padding: 0 18%; font-weight: 750;
+  color: var(--navy); background: linear-gradient(#bfe3f1, #fff5cb);
+}
+.school-status { margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left)); }
+.school-wait button { padding: 5px 20px; }
+#school-places {
+  display: grid; place-items: center; padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: #112b48b5; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+}
+.school-map-card {
+  width: min(100%, 580px); padding: 15px; border: 2px solid #fff; background: #fffbeb;
+  border-radius: 24px; text-align: left; box-shadow: 0 14px 44px #152b45a0;
+}
+.school-map-card header { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.school-map-card header h2 { font: 900 clamp(18px, 4vw, 24px)/1.2 var(--font-ui); margin: 0; }
+#school-places header button { background: var(--navy); font-size: 22px; color: white; border-radius: 50%; }
+.school-map-card p { margin: 8px 0; font-size: 13px; line-height: 1.3; }
+.school-map-card nav { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 4px 0; }
+#school-places nav button {
+  display: flex; align-items: center; gap: 9px; padding: 8px; text-align: left; font-size: 15px;
+}
+#school-places nav [aria-current="true"] { background: var(--mint); border-color: #268871; }
+#school-places nav span { font-size: 22px; }
+#school-places nav i { margin-left: auto; color: #a55c03; font: normal 20px/1 sans-serif; }
+.school-map-card .school-passport { font-weight: 750; margin-bottom: 0; }
+#school-game { background: #102f4e; }
+body.touch-device .school-trip :is(.school-key-hint, kbd) { display: none; }
+body.reduced-motion .school-star svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .school-star svg { animation: none; } }
+@media (max-width: 650px) {
+  .school-head { padding: 6px; border-radius: 19px; grid-template-columns: 1fr 2.8fr 1fr; }
+  .school-head button { font-size: 13px; padding: 5px 7px; gap: 3px; }
+  .school-head button span, .school-location > span, .school-key-hint, .school-tray kbd { display: none; }
+  .school-location h2 { font-size: 16px; padding-inline: 4px; margin: 0; }
+  .school-location h2 small { display: block; margin-left: 0; font-size: 12px; }
+  .school-stage .school-step { width: 44px; height: 48px; border-radius: 15px; }
+  .school-stage .school-progress { padding: 4px 9px; top: 10px; font-size: 14px; }
+  .school-progress b { font-size: 11px; }
+  .school-stage .school-lens { top: 10px; font-size: 13px; }
+  .school-tray button { padding: 8px 3px; font-size: 14px; gap: 4px; min-height: 53px; }
+  .school-tray i { display: none; }
+  .school-tray small { font-size: 12px; }
+  #school-walk-help { font-size: 12px; padding: 5px 7px; }
+  .school-map-card { padding: 10px; }
+  .school-map-card nav { gap: 7px; }
+  #school-places nav button { padding: 6px; font-size: 13px; gap: 5px; }
+  #school-places nav span { font-size: 17px; }
+  #school-places nav i { font-size: 16px; }
+}
+@media (max-aspect-ratio: 3/4) {
+  .school-stage .school-step { top: auto; bottom: 6.5%; transform: none; }
+}
+@media (max-width: 490px) {
+  .school-progress b { display: none; }
+}
+@media (max-width: 425px) {
+  .school-map-card nav { grid-template-columns: 1fr; }
+  #school-places nav small { display: inline; margin-left: 5px; font-size: 12px; }
+}
+@media (max-height: 500px) {
+  #school-screen { --top: max(3px, env(safe-area-inset-top)); --bottom: max(5px, env(safe-area-inset-bottom)); }
+  .school-head { padding: 2px 6px; }
+  .school-head button { font-size: 13px; padding: 2px 10px; }
+  .school-location > span, .school-progress b { display: none; }
+  .school-location h2 { font-size: 16px; }
+  .school-tray button { font-size: 14px; padding: 4px; min-height: 44px; }
+  .school-stage :is(.school-progress, .school-lens) { top: 5px; padding-block: 0; }
+  #school-walk-help { font-size: 11px; bottom: 4px; padding-block: 3px; }
+  .school-map-card { padding-block: 8px; }
+  .school-map-card p { margin: 4px 0; }
+  #school-places nav button { padding: 4px; }
+  #school-places nav small { display: inline; margin-left: 4px; }
+}

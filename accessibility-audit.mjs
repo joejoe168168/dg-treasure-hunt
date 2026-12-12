@@ -8,8 +8,14 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
-await page.goto('http://127.0.0.1:8000/', { waitUntil: 'networkidle0', timeout: 60000 });
-await page.waitForFunction(() => window.__dg?.state);
+await page.evaluateOnNewDocument(() => {
+  localStorage.setItem('dg-treasure-hunt-settings-v1', JSON.stringify({
+    onlineScores: false, quality: 'low', effectsVolume: 0, musicVolume: 0,
+  }));
+});
+await page.goto(process.env.DG_TEST_URL || 'http://127.0.0.1:8000/', { waitUntil: 'networkidle0', timeout: 60000 });
+// The lightweight name screen is intentionally usable before Three.js loads.
+await page.waitForFunction(() => document.activeElement?.id === 'player-name');
 
 const structure = await page.evaluate(() => {
   const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
@@ -17,19 +23,26 @@ const structure = await page.evaluate(() => {
   const dialogs = [...document.querySelectorAll('[role="dialog"]')];
   return {
     duplicates,
-    dialogs: dialogs.length,
-    invalidDialogs: dialogs.filter(dialog => dialog.getAttribute('aria-modal') !== 'true' || !dialog.getAttribute('aria-labelledby')).length,
+    dialogs: dialogs.map(el => el.id).sort(),
+    invalidDialogs: dialogs.filter(dialog => {
+      const ids = dialog.getAttribute('aria-labelledby')?.trim().split(/\s+/);
+      const named = ids ? ids.every(id => Boolean(document.getElementById(id))) : dialog.getAttribute('aria-label')?.trim();
+      return dialog.getAttribute('aria-modal') !== 'true' || !named;
+    }).map(el => el.id),
     initialFocus: document.activeElement?.id,
   };
 });
 assert.deepEqual(structure.duplicates, []);
-assert.equal(structure.dialogs, 10);
-assert.equal(structure.invalidDialogs, 0);
+assert.deepEqual(structure.dialogs, [
+  'start-screen', 'settings-screen', 'quiz-screen', 'chest-result', 'album-screen', 'stamp-screen',
+  'map-screen', 'mtr-screen', 'ferry-screen', 'school-screen', 'minigame-screen', 'victory-screen',
+].sort());
+assert.deepEqual(structure.invalidDialogs, []);
 assert.equal(structure.initialFocus, 'player-name');
 
 await page.type('#player-name', 'A11yAudit');
 await page.click('#start-btn');
-await page.waitForFunction(() => window.__dg?.state.phase === 'play');
+await page.waitForFunction(() => window.__dg?.state.phase === 'play', { timeout: 90000 });
 await page.click('#pause-btn');
 await page.waitForFunction(() => document.activeElement?.id === 'reduced-motion-setting');
 await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift');

@@ -1,9 +1,12 @@
 // ============================================================
 // Tiny WebAudio sound engine — no audio files needed.
 // ============================================================
+import { streetMusic } from './systems/street-music.js';
+
 let ctx = null;
 let effectsVolume = 1;
 let musicVolume = 1;
+const musicVoices = new Set();
 
 function ac() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -12,6 +15,8 @@ function ac() {
 }
 
 function tone(freq, dur, type = 'sine', vol = 0.18, when = 0, slideTo = null, channel = 'effects') {
+  const volume = channel === 'music' ? musicVolume : effectsVolume;
+  if (volume <= 0) return;
   const a = ac();
   const t0 = a.currentTime + when;
   const osc = a.createOscillator();
@@ -19,9 +24,18 @@ function tone(freq, dur, type = 'sine', vol = 0.18, when = 0, slideTo = null, ch
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t0);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-  gain.gain.setValueAtTime(vol * (channel === 'music' ? musicVolume : effectsVolume), t0);
+  if (channel === 'music') {
+    // Soft attack avoids clicks on sustained bass notes.
+    gain.gain.setValueAtTime(.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol * volume, t0 + .014);
+  } else gain.gain.setValueAtTime(vol * volume, t0);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   osc.connect(gain).connect(a.destination);
+  if (channel === 'music') {
+    const voice = { osc, gain: gain.gain };
+    musicVoices.add(voice);
+    osc.onended = () => musicVoices.delete(voice);
+  }
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -122,6 +136,11 @@ export function playFerrySound(phase) {
 
 export const sfx = {
   unlock() { ac(); },  // call on first user gesture
+  setMusicFocus(owner, active) {
+    if (active) musicFocus.add(owner);
+    else musicFocus.delete(owner);
+    syncBgm();
+  },
 
   coin() {
     tone(988, 0.07, 'square', 0.11);
@@ -184,43 +203,70 @@ export const sfx = {
 };
 
 // ------------------------------------------------------------
-// Gentle background music — a soft pentatonic loop, no files.
+// Street music: one evolving score and at most one pending step.
 // ------------------------------------------------------------
+const musicFocus = new Set();
+let score = null;
 let bgmTimer = null;
 let bgmMuted = false;
-let bgmStep = 0;
 
-// 32-step melody (0 = rest) and a slow bass line
-const MELODY = [
-  659, 0, 784, 0, 880, 0, 784, 659,
-  587, 0, 659, 0, 523, 0, 0, 0,
-  659, 0, 784, 0, 880, 0, 1047, 880,
-  784, 0, 659, 587, 523, 0, 0, 0,
-];
-const BASS = [262, 220, 196, 247];
+function playBeat() {
+  bgmTimer = null;
+  if (!canPlayMusic()) return;
+  const { melody, wave, tail, bass, bassTail, delay } = score.next().value;
+  if (melody) tone(melody, tail, wave, .045, 0, null, 'music');
+  if (bass) tone(bass, bassTail, 'sine', .05, 0, null, 'music');
+  bgmTimer = setTimeout(playBeat, delay);
+}
+
+function canPlayMusic() {
+  return score && !musicFocus.size && !bgmMuted && musicVolume > 0 && !document.hidden;
+}
+
+// User mute and volume are independent from temporary arcade/ride silence.
+// Fade only active music voices, never suspend the shared effects context.
+function syncBgm() {
+  if (canPlayMusic()) {
+    if (bgmTimer === null) bgmTimer = setTimeout(playBeat, 180);
+    return;
+  }
+  if (bgmTimer !== null) clearTimeout(bgmTimer);
+  bgmTimer = null;
+  for (const { osc, gain } of musicVoices) {
+    const now = osc.context.currentTime;
+    const level = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(level, now);
+    gain.linearRampToValueAtTime(0, now + .01);
+    osc.stop(now + .01);
+  }
+  musicVoices.clear();
+}
 
 export function startBgm() {
-  if (bgmTimer) return;
+  if (score) return;
   ac();
-  bgmTimer = setInterval(() => {
-    if (bgmMuted) return;
-    const note = MELODY[bgmStep % MELODY.length];
-    if (note) tone(note, 0.32, 'triangle', 0.045, 0, null, 'music');
-    if (bgmStep % 8 === 0) tone(BASS[(bgmStep / 8 | 0) % BASS.length], 1.6, 'sine', 0.05, 0, null, 'music');
-    bgmStep++;
-  }, 270);
+  score = streetMusic();
+  document.addEventListener('visibilitychange', syncBgm);
+  syncBgm();
 }
 
 export function toggleBgm() {
   bgmMuted = !bgmMuted;
+  syncBgm();
   return bgmMuted;
 }
 
-export function setMusicVolume(value) { musicVolume = Math.max(0, Math.min(1, Number(value))); }
+export function setMusicVolume(value) {
+  musicVolume = Math.max(0, Math.min(1, Number(value)));
+  syncBgm();
+}
 export function setEffectsVolume(value) { effectsVolume = Math.max(0, Math.min(1, Number(value))); }
 export function stopAudio() {
-  if (bgmTimer) clearInterval(bgmTimer);
-  bgmTimer = null;
+  score = null;
+  musicFocus.clear();
+  document.removeEventListener('visibilitychange', syncBgm);
+  syncBgm();
   ctx?.close();
   ctx = null;
 }

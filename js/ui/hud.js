@@ -1,3 +1,5 @@
+import { WEST_PARK } from '../systems/harbour-route.js';
+
 export class GameHud {
   constructor({ document, isTouch, map, roads }) {
     this.doc = document;
@@ -204,14 +206,19 @@ export class GameHud {
     context.fillRect(0, 0, width, height);
 
     // Victoria Harbour water channel between Kowloon (z=130) and Central HK Island (z=216)
-    const [, centralShoreY] = this.mapPoint(0, 216, width, height);
+    const [, centralShoreY] = this.mapPoint(0, WEST_PARK.shoreZ, width, height);
     const [, kowloonShoreY] = this.mapPoint(0, 130, width, height);
     context.fillStyle = '#124a78';
     context.fillRect(0, centralShoreY, width, kowloonShoreY - centralShoreY);
+    // The west promenade is solid land, including on the small minimap.
+    const [parkLeft, parkTop] = this.mapPoint(WEST_PARK.maxX, 235, width, height);
+    const [parkRight, parkBottom] = this.mapPoint(WEST_PARK.minX, WEST_PARK.seaZ, width, height);
+    context.fillStyle = '#27634e';
+    context.fillRect(parkLeft, parkTop, parkRight - parkLeft, parkBottom - parkTop);
 
     // Dashed Star Ferry harbour crossing routes +Pier Badges
     const [tstFx, tstFy] = this.mapPoint(-86, 118, width, height);
-    const [promFx, promFy] = this.mapPoint(-34, 122, width, height);
+    const [promFx, promFy] = this.mapPoint(-33, 122, width, height);
     const [cenFx, cenFy] = this.mapPoint(-42, 224, width, height);
     context.save();
     context.setLineDash([4, 4]);
@@ -256,6 +263,7 @@ export class GameHud {
       context.textAlign = 'center';
       const labels = [
         [0, 272, '🏙️ 中環 CENTRAL (HK ISLAND)', '#8be9ff'],
+        [-81, 224, '中山紀念公園', '#d2ffd5'],
         [10, 173, '⛴️ 維多利亞港 VICTORIA HARBOUR', '#bfe8ff'],
         [-8, 68, '✨ 尖沙咀 TSIM SHA TSUI', '#ffd35c'],
         [-68, -46, '🎭 西九 WEST KOWLOON', '#ffcf80'],
@@ -276,7 +284,7 @@ export class GameHud {
       context.font = 'bold 11px "Microsoft JhengHei", sans-serif';
       for (const [fx, fz, tag, bg] of [
         [-86, 112, '⛴️天星', '#15734d'],
-        [-34, 122, '⛴️渡輪', '#15734d'],
+        [-33, 122, '⛴️渡輪', '#15734d'],
         [-42, 228, '⛴️中環碼頭', '#15734d'],
         [-8, 256, '🚇中環站', '#b92b3d'],
       ]) {

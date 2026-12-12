@@ -79,7 +79,7 @@
         <label id="label-session">遊戲模式 Session mode</label>
         <div id="session-row" class="session-row">
           <button type="button" class="diff-btn selected" data-session="full">🗺️ 經典尋寶<small>16 地標過海</small></button>
-          <button type="button" class="diff-btn" data-session="grand">🌏 全港大尋寶<small>28 地標過海</small></button>
+          <button type="button" class="diff-btn" data-session="grand">🌏 全港大尋寶<small>30 寶箱 · 港島 5</small></button>
           <button type="button" class="diff-btn" data-session="quick">⚡ 十分鐘快線<small>3 寶箱 · 10m</small></button>
           <button type="button" class="diff-btn" data-session="practice">📚 三科練習<small>數 · 英 · 中</small></button>
           <button type="button" class="diff-btn" data-session="explore">🌿 自由探索<small>四區漫遊</small></button>
@@ -107,7 +107,7 @@
         🖱 點擊寶箱、同學、天星碼頭、港鐵站（可自選車站過海去中環！）或女拔手鈴 · 🎥 右側可調校視角
       </div>
       <div class="controls-hint" id="keyboard-controls">
-        ⌨️ WASD 或方向鍵移動 · E 互動 · R 重設鏡頭 &nbsp;|&nbsp; 📱 左下搖桿移動 · 右半邊滑動睇四周 · 點擊物件互動
+        ⌨️ WASD / ↑↓←→ 移動 · Enter 互動 · T 傾偈 Talk · Q 換目標 · M 地圖 · R 重設鏡頭 &nbsp;|&nbsp; 📱 左下搖桿移動 · 右半邊滑動睇四周 · 點擊物件互動
       </div>
       <div class="version-label">Version 2.3.1 · DGJS Yau Tsim Mong &amp; Central Blender 3D Edition</div>
     </div>
@@ -175,7 +175,7 @@
       <button type="button" id="tutorial-skip">跳過 Skip</button>
     </div>
     <button type="button" id="interact-prompt" class="hidden">
-      <span class="key-cap" aria-hidden="true">E</span> 開寶箱 Open Chest!
+      <span class="key-cap" aria-hidden="true">E / Enter</span> 開寶箱 Open Chest!
     </button>
     <div id="score-pops" aria-hidden="true"></div>
     <div id="confetti" aria-hidden="true"></div>
@@ -238,7 +238,7 @@
       </div>
       <div class="timer-track"><div id="timer-bar"></div></div>
       <div id="quiz-question">Question text</div>
-      <div id="quiz-answers" role="group" aria-labelledby="quiz-question"></div>
+      <div id="quiz-answers" data-dialog-refresh-focus role="group" aria-labelledby="quiz-question"></div>
       <div id="quiz-feedback" class="hidden" role="status" aria-live="assertive"></div>
     </div>
   </div>
@@ -297,6 +297,7 @@
       <div id="mtr-chooser">
         <h2 id="mtr-modal-title" class="pixel-zh">🚇 港鐵荃灣綫：選擇目的地<br><small>Tsuen Wan Line · Choose your stop</small></h2>
         <p id="mtr-current-label" class="mtr-current-label">📍 現時車站：佐敦站 Jordan</p>
+        <p class="street-keys">↑ ↓ 選站 · Enter 乘搭 / Ride · Esc 取消 / Cancel</p>
         <div id="mtr-station-list" class="mtr-station-list" role="group" aria-labelledby="mtr-modal-title"></div>
         <button type="button" id="mtr-close-btn" class="secondary-btn">取消留喺本站 Stay Here</button>
       </div>
@@ -340,6 +341,9 @@
       </section>
     </div>
   </div>
+
+  <!-- Only the modal shell is eager. Rooms, activities and styles load at the gate. -->
+  <div id="school-screen" class="hidden" role="dialog" aria-modal="true" aria-label="女拔校園遊記 DGJS School Tour"></div>
 
   <!-- ============ MINI-GAMES ARCADE ============ -->
   <div id="minigame-screen" class="overlay hidden" role="dialog" aria-modal="true"

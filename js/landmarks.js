@@ -360,6 +360,36 @@ export async function addLandmarks(scene, world, { buildingTexture, stage = () =
     mark(34, -56, '#2b3f8c', 8);
     facadePlaque('拔萃女小學 · DGJS', '1 JORDAN ROAD · 佐敦道一號', 34.3, 3.61, -63.54, 7.65, 1.10, '#182e4c');
 
+    // A street-side wayfinding marker only. No school interiors, models or
+    // tour code are needed until a player actually chooses to go inside.
+    const gate = new THREE.Group();
+    gate.name = 'DGJS tour entrance';
+    gate.position.set(34, 0, -66.5);
+    scene.add(gate);
+    world.dgjsGate = gate;
+    const gateRing = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.96, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x31d7ff, side: THREE.DoubleSide, polygonOffset: true,
+        polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }));
+    gateRing.rotation.x = -Math.PI / 2;
+    gateRing.position.y = .18;
+    gate.add(gateRing);
+    const signPost = new THREE.Mesh(SIGN_BOX_GEO, SIGN_FRAME_MAT);
+    signPost.scale.set(.12, 1.8, .12);
+    signPost.position.set(-2.25, .9, 1.25);
+    gate.add(signPost);
+    addSign(gate, '校園遊 · School Tour', -2.25, 1.85, 1.25, 3.8,
+      '#8ffaff', Math.PI, '#0c3958', '行入藍圈 · TAP OR ENTER');
+    // Raycast the gap inside the ring as well as its painted rim and sign.
+    // Invisible meshes remain pickable without another render draw.
+    const gateHit = new THREE.Mesh(SIGN_BOX_GEO, SIGN_FRAME_MAT);
+    gateHit.visible = false;
+    gateHit.scale.set(3.7, 2.5, 2.6);
+    gateHit.position.y = 1.25;
+    gate.add(gateHit);
+    mark(34, -66.5, '#27cdf4', 3);
+
     // The handbell station is a fictional game prop in the plaza.
     const chimeStand = new THREE.Group();
     const fbBell = makeSimpleFallback(3.2, 3.8, 3.2, 0x1f3278);

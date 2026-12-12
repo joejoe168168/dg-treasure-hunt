@@ -418,7 +418,11 @@ button.hud-pill:active { transform: scale(.94); }
 }
 #interact-prompt:hover { background: rgba(35, 43, 105, .98); border-color: #fff0b2; }
 #interact-prompt::after { content: "  ·  🖱 Click / Tap"; color: #ffeaa5; font-size: 12px; white-space: nowrap; }
-body.touch-device #interact-prompt .key-cap { display: none; }
+body.touch-device #interact-prompt .key-cap,
+body.touch-device .street-keys { display: none; }
+.street-keys { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+body:not(.touch-device) #quiz-progress::after { content: ' · ↑↓←→ + Enter'; white-space: nowrap; }
+body:not(.touch-device) #interact-prompt { width: max-content; max-width: min(88vw, 760px); }
 body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; }
 .key-cap {
   display: inline-block; background: var(--dg-gold); color: #5b3d00;
@@ -612,21 +616,27 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
 .rhythm-canvas, .viewfinder-canvas { cursor: pointer; margin-bottom: 6px; }
 .mg-back-btn { margin-top: 8px; padding: 8px; font-size: 12.5px; }
 
-.bell-row { display: flex; justify-content: center; gap: 6px; margin: 8px 0 4px; flex-wrap: nowrap; }
+/* The coloured keys and the seven falling lanes share the same inner width.
+   Borders live on the instrument rather than changing the canvas hit area. */
+.bell-instrument {
+  background: var(--dg-blue); border-radius: 14px; padding: 2px;
+  width: min(100%, 464px); margin: 0 auto 5px;
+}
+.bell-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .bell-btn {
-  flex: 1 1 0; min-width: 0; max-width: 84px; min-height: 44px; height: 60px; border-radius: 13px;
-  border: 3px solid var(--bell-color, #ffd35c);
-  background: #fff; cursor: pointer; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 2px;
-  box-shadow: 0 4px 0 rgba(43,63,140,.18); transition: transform .08s, background .12s;
+  min-width: 0; min-height: 44px; padding: 2px 0; cursor: pointer;
+  border: 1px solid var(--dg-blue); border-top: 3px solid var(--bell-color);
+  border-radius: 0 0 8px 8px; background: white; color: #142557;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
   touch-action: manipulation;
 }
-.bell-btn .bell-emoji { font-size: 22px; }
-.bell-btn b { font-size: 11.5px; color: #243063; white-space: nowrap; }
-.bell-btn.ringing, .bell-btn:active {
-  transform: scale(.94);
-  background: var(--bell-color, #ffd35c);
+.bell-btn kbd {
+  display: grid; place-items: center; min-width: 23px; height: 21px;
+  background: var(--bell-color); border-radius: 6px; font: 900 17px/1 var(--font-ui);
 }
+.bell-btn b { font: 700 12px/1.1 var(--font-ui); }
+.bell-btn:focus-visible { outline: 3px solid var(--dg-blue); outline-offset: -4px; box-shadow: none; }
+.bell-btn:active { background: var(--bell-color); }
 .snack-canvas {
   width: 100%; max-width: 450px; height: auto; border-radius: 14px;
   border: 3px solid var(--dg-blue); touch-action: none; display: block; margin: 0 auto;
@@ -692,7 +702,12 @@ body.reduced-motion .confetti-bit { animation: none; display: none; }
 }
 #action-btn:active { transform: scale(.92); }
 body.touch-device #joystick-zone { display: block; }
-body.touch-device #interact-prompt { bottom: calc(var(--touch-bottom) + var(--joy-size) + 9px); }
+/* The invisible lower-left joystick must not intercept the left side of
+   a visible prompt. Keep the pink action shortcut above both controls. */
+body.touch-device #interact-prompt {
+  z-index: 13; bottom: calc(var(--touch-bottom) + var(--joy-size) + 9px);
+  width: max-content; max-width: min(82vw, 560px);
+}
 body.touch-device #tutorial-card {
   left: 50%; bottom: calc(var(--touch-bottom) + var(--joy-size) + 10px);
   transform: translateX(-50%);
@@ -915,6 +930,18 @@ body.touch-device #hud:has(#interact-prompt:not(.hidden)) #tutorial-card {
 /* Short landscape phone quiz & modal density (<= 460px height, e.g. iPhone landscape 844x390) */
 @media (max-height: 460px) {
   #hud { --joy-size: clamp(60px, 19dvh, 76px); }
+  /* Leave the school sign and walking path clear of photo notifications. */
+  body.touch-device #tutorial-card.hidden + #interact-prompt {
+    bottom: var(--touch-bottom);
+    max-width: calc(100% - 2 * (var(--joy-size) + max(var(--touch-left), var(--touch-right)) + 10px));
+  }
+  @media (min-width: 560px) {
+    body.touch-device #hud-board {
+      grid-template-columns: minmax(0, min(37%, 224px)) minmax(0, 1fr) minmax(0, min(30%, 194px));
+      grid-template-areas: 'status toast navigation';
+    }
+    body.touch-device #hud-board #toast { max-width: 100%; border-radius: 14px; }
+  }
   #joystick-zone { height: min(47dvh, 220px); }
   button.hud-pill.small, button.hud-pill.small.full-span { min-height: 36px; }
   #hud-navigation {
@@ -1022,10 +1049,9 @@ body[data-text-size="large"] .overlay > :is(.start-card, .settings-card, .quiz-c
 #minigame-stage .mg-song-pill[data-bell-practice][aria-pressed="true"] {
   color: #fff; background: #20614e; border-color: #20614e;
 }
-#minigame-stage .bell-row { gap: 4px; margin: 5px 0; }
-#minigame-stage .bell-btn { padding: 3px 1px; gap: 0; border-width: 2px; }
-#minigame-stage .bell-btn .bell-emoji { font-size: clamp(16px, 4vw, 22px); }
-#minigame-stage .bell-btn b { font-size: clamp(9px, 2.5vw, 12px); white-space: normal; }
+#minigame-stage .bell-instrument .rhythm-canvas {
+  display: block; width: 100%; max-height: none; border: 0; border-radius: 12px 12px 0 0;
+}
 #minigame-stage .snack-touch-controls { display: grid; gap: 5px; margin-top: 5px; }
 #minigame-stage .detective-clue { margin: 0 0 5px; padding: 6px 8px; line-height: 1.3; }
 #minigame-stage .detective-clue h3 { margin-bottom: 3px; }
@@ -1046,17 +1072,32 @@ body[data-text-size="large"] #minigame-stage .minigame-choice-card p { font-size
   .arcade-content { container-type: size; padding-block: 5px; }
   .arcade-footer { padding-top: 4px; }
   #minigame-stage .snack-canvas { --arcade-canvas-height: clamp(72px, calc(100cqh - 96px), 190px); }
-  #minigame-stage .rhythm-canvas { --arcade-canvas-height: clamp(64px, calc(100cqh - 170px), 164px); }
-  #minigame-stage .bell-next-note:first-child + .rhythm-canvas {
-    --arcade-canvas-height: clamp(62px, calc(100cqh - 103px), 158px);
+  /* Size the whole instrument together, keeping the 460:205 highway round
+     and its keys centred. Leave room for the bilingual cue and 44px keys. */
+  #minigame-stage .bell-instrument {
+    width: min(100%, clamp(312px, calc((100cqh - 76px) * 460 / 205 + 4px), 464px));
   }
+  #minigame-stage .bell-next-note { margin: 0 0 2px; padding-block: 2px; }
   #minigame-stage .viewfinder-canvas { --arcade-canvas-height: clamp(65px, calc(100cqh - 111px), 175px); }
 }
 
-@media (max-width: 430px) {
-  #minigame-stage .bell-row:has(> :nth-child(7)) { flex-wrap: wrap; }
-  #minigame-stage .bell-row:has(> :nth-child(7)) .bell-btn {
-    flex: 0 0 calc((100% - 12px) / 4); max-width: none;
+/* Short landscape: keep setup instructions and the live Next cue. Make
+   room during play only; the description stays available to screen readers. */
+@media (orientation: landscape) and (max-height: 410px) {
+  #minigame-screen:has(.bell-next-note:first-child) .minigame-sub { max-height: 0; overflow: hidden; }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  #minigame-screen:has(.bell-next-note:first-child) .arcade-heading { max-height: 0; overflow: hidden; }
+}
+@media (max-width: 379px) {
+  /* 320px = 7 × 44px + 4px instrument border + 8px total gutters. */
+  #minigame-screen:has(.bell-instrument) {
+    --bell-gutter: clamp(2px, calc((100vw - 312px) / 4), 12px);
+    padding-inline: max(var(--bell-gutter), env(safe-area-inset-left)) max(var(--bell-gutter), env(safe-area-inset-right));
+  }
+  #minigame-screen:has(.bell-instrument) .minigame-card { padding-inline: var(--bell-gutter); }
+  #minigame-screen:has(.bell-instrument) .arcade-content {
+    margin-inline: 0; padding-inline: 0; scrollbar-width: none;
   }
 }
 @media (max-width: 360px) {

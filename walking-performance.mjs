@@ -2,7 +2,7 @@
 // Real menu + keyboard/touch input. Use --software to reproduce the CPU renderer.
 // Set WALK_MS / WALK_CPU to adjust run length and CPU throttling (default 8 s / 2x).
 // --photos also walks through a real reward circle. --baseline allows the old lighting and album.
-// --regions runs the collision grid, 11 walking segments, all photos and 49 prompts.
+// --regions runs the collision grid, 11 walking segments, all photos and 52 prompts.
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
@@ -144,8 +144,10 @@ try {
     if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     else await page.keyboard.up('ArrowUp');
     assert.deepEqual(errors, []);
-    assert.equal(result.entries, 49, '28 chests, 10 NPCs, 2 pets, 5 MTR, 3 ferries and handbells');
-    if (!process.argv.includes('--baseline')) assert.ok(result.pointLights <= (touch ? 0 : 6));
+    if (!process.argv.includes('--baseline')) {
+      assert.equal(result.entries, 52, '30 chests, 10 NPCs, 2 pets, 5 MTR, 3 ferries, handbells and school gate');
+      assert.ok(result.pointLights <= (touch ? 0 : 6));
+    }
     assert.equal(result.phase, 'play');
     assert.ok(result.moved > .15, 'actual walking input should move the avatar');
     await page.close();

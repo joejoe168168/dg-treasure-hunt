@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPostcardTrail, POSTCARD_POINTS } from './js/systems/postcard-trail.js';
 import { MiniGameManager } from './js/systems/minigames.js';
+import { postcardArt } from './js/systems/postcard-art.js';
 
 function seeded(seed) {
   return () => {
@@ -32,6 +33,12 @@ test('three distinct landmarks, bilingual clues, three choices and a varied repl
     }
   }
   assert.equal(seen.size, 9);
+  const illustrations = [...seen].map(id => decodeURIComponent(postcardArt(id)));
+  assert.equal(new Set(illustrations).size, 9, 'every possible answer has its own illustration');
+  for (const svg of illustrations) {
+    assert.match(svg, /^data:image\/svg\+xml;charset=utf-8,<svg /);
+    assert.doesNotMatch(svg, /<script|<image|<foreignObject|undefined|NaN|href=/i);
+  }
   assert.deepEqual([...answerPositions].sort(), [0, 1, 2]);
 });
 

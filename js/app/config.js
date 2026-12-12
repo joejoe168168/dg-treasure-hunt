@@ -11,6 +11,7 @@ export const GAME_CONFIG = Object.freeze({
     mtr: 8.0,
     ferry: 10.5,
     bell: 6.2,
+    gate: 4.8,
   }),
 });
 

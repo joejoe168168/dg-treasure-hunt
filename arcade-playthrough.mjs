@@ -305,6 +305,7 @@ try {
       ['叮叮', 'tram'], ['圓圈', 'wheel'], ['三角形', 'bank'],
     ];
     const postcard = async () => {
+      await page.waitForSelector('[data-postcard-choice]');
       const clue = await read('#postcard-description');
       const answer = answers.find(([text]) => clue.includes(text));
       assert.ok(answer, clue);

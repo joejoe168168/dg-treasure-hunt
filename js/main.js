@@ -14,6 +14,7 @@ import { createGirl, animateGirl, CHARACTER_VARIANTS, getCharacterVariant } from
 import {
   createWorld, CHEST_SPOTS, STAR_SPOTS, GIFT_SPOTS, FOOD_STALLS, NPC_SPOTS, ROADS, MAP, FERRY_PIERS,
 } from './world.js';
+import { nearestChest, nextCrossing } from './systems/harbour-route.js';
 import { resetQuestionPool, recordQuestionResult, loadTopicMastery, CATEGORIES, DIFFICULTIES } from './questions.js';
 import { sfx, startBgm, toggleBgm, stopAudio, playFerrySound } from './audio.js';
 import { IS_TOUCH, configureSceneQuality, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
@@ -24,7 +25,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   saveScore, loadBoard, renderBoard, submitScore,
 } from './leaderboard.js';
-import { InputController, INPUT_ACTIONS, isGameShortcut } from './systems/input-controller.js';
+import { InputController, INPUT_ACTIONS, isGameShortcut, bindChoiceKeys } from './systems/input-controller.js';
+import { StreetActions } from './systems/street-actions.js';
 import { bearingInView, movementInView } from './systems/player-movement.js';
 import { createNpcDetails, createLightBudget, occlusionShaderTemplates } from './systems/walking-detail.js';
 import { createPolaroids } from './systems/polaroids.js';
@@ -249,7 +251,7 @@ const cameraOrbit = { yaw: 0, pitch: 0, zoom: 1.0, modeIdx: 0, dragging: false, 
 camera.position.copy(girl.position).add(CAM_OFFSET);
 camera.lookAt(girl.position.x, girl.position.y + CAM_PRESETS[0].lookY, girl.position.z);
 
-// ---------------- Treasure Chests (28 Total — Shared Geometries & Materials!) ----------------
+// ---------------- Treasure Chests (Shared Geometries & Materials) ----------------
 const CHEST_WOOD_M = new THREE.MeshToonMaterial({ color: 0x9c5a24 });
 const CHEST_GOLD_M = new THREE.MeshStandardMaterial({ color: 0xffc83c, metalness: 0.72, roughness: 0.28 });
 const CHEST_BASE_G = new THREE.BoxGeometry(1.1, 0.65, 0.75);
@@ -701,7 +703,15 @@ function startPacketRain() {
     let pz = girl.position.z + Math.sin(a) * r;
     px = Math.max(MAP.minX + 2, Math.min(MAP.maxX - 2, px));
     pz = Math.max(MAP.minZ + 2, Math.min(MAP.maxZ - 2, pz));
-    if (pz > 128 && pz < 218) pz = 124;
+    // A rain drop near the new promenade must not jump across the harbour
+    // to TST or land inside a solid. The player's current tile is always safe.
+    for (const c of colliderIndex.queryPoint(px, pz, GAME_CONFIG.playerRadius)) {
+      const r = GAME_CONFIG.playerRadius;
+      if (px > c.minX - r && px < c.maxX + r && pz > c.minZ - r && pz < c.maxZ + r) {
+        px = girl.position.x; pz = girl.position.z;
+        break;
+      }
+    }
     p.position.set(px, 9 + Math.random() * 4, pz);
     p.rotation.y = Math.random() * Math.PI;
     scene.add(p);
@@ -868,8 +878,66 @@ function updateQuestBanner() {
     hudView.hideQuest();
 }
 
+// The campus is an isolated scene in this renderer, not a second game loop.
+// A visit holds the street from the first loading frame until its last exit.
+const schoolPassport = { stars: new Set(), played: new Set() };
+let schoolVisit = null;
+async function openSchoolTour() {
+  if (!playfieldAvailable() || schoolVisit || mtrBusy || ferryBusy || sessionHasExpired(state)) return;
+  const root = $('school-screen');
+  const visit = { controller: null };
+  const entered = performance.now();
+  const priorHud = hud.classList.contains('hidden');
+  const close = () => {
+    if (schoolVisit !== visit) return;
+    schoolVisit = null;
+    try { visit.controller?.dispose(); } finally {
+      root.removeEventListener('keydown', cancelLoading);
+      root.classList.add('hidden');
+      root.replaceChildren();
+      hud.classList.toggle('hidden', priorHud);
+      // Preserve remaining boost / protection time as well as the hunt clock.
+      const duration = performance.now() - entered;
+      for (const key of ['boostUntil', 'hitInvulnUntil', 'dizzyUntil', 'wowUntil', 'catWaveFast']) {
+        if (state[key] > entered) state[key] += duration;
+      }
+      clearPlayInput();
+      refreshModalState();
+      notePlayerActivity();
+    }
+  };
+  const cancelLoading = event => {
+    if (!visit.controller && event.code === 'Escape') { event.preventDefault(); close(); }
+  };
+  visit.close = close;
+  schoolVisit = visit;
+  root.innerHTML = '<div class="overlay"><div class="result-card"><p role="status">正在開啟校園 · Opening the school…</p>' +
+    '<button type="button" class="secondary-btn">回街上 · Back to the street</button></div></div>';
+  root.querySelector('button').onclick = close;
+  root.addEventListener('keydown', cancelLoading);
+  root.classList.remove('hidden');
+  hud.classList.add('hidden');
+  refreshModalState();
+  dialogAccessibility.sync(root);
+  root.focus({ preventScroll: true });
+  try {
+    const { mountSchoolTour } = await import('./school/hub.js');
+    if (schoolVisit !== visit) return;
+    visit.controller = mountSchoolTour({
+      root, renderer, variant: state.characterVariant, settings, passport: schoolPassport,
+      onExit: close, onChime: () => sfx.coin(),
+    });
+  } catch {
+    if (schoolVisit !== visit) return;
+    close();
+    toast('暫時未能進入校園，請重試。 · School unavailable. Please try again.');
+  }
+}
+
 function refreshModalState() {
-  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'mtr-screen', 'minigame-screen', 'ferry-screen']
+  sfx.setMusicFocus('school', Boolean(schoolVisit));
+  sfx.setMusicFocus('transit', mtrBusy || ferryBusy);
+  const anyOpen = ['album-screen', 'stamp-screen', 'map-screen', 'mtr-screen', 'minigame-screen', 'ferry-screen', 'school-screen']
     .some(id => !$(id)?.classList.contains('hidden'));
   modalOverlayOpen = anyOpen;
   if (modalOverlayOpen) {
@@ -1130,7 +1198,7 @@ const syncRemoteScore = (...args) => settings.onlineScores ? submitScore(...args
 const tutorialSteps = [
   ['先試吓行路 Move around', '用 WASD 或方向鍵行路，按住右鍵拖動鏡頭。'],
   ['收集街頭寶物 Collect', '小地圖金點係寶箱；行近金幣、金星、禮物或小食會自動收集。'],
-  ['探索及互動 Interact', '行近寶箱、同學、天星碼頭或港鐵站，按 E 或直接點擊互動！'],
+  ['探索及互動 Interact', '行近按 Enter 互動或直接點擊；T 同同學傾偈，Q 切換附近目標，M 開地圖。'],
 ];
 let tutorialStep = -1;
 function renderTutorial() {
@@ -1140,9 +1208,9 @@ function renderTutorial() {
   }
   $('tutorial-progress').textContent = `${tutorialStep + 1} / ${tutorialSteps.length}`;
   $('tutorial-title').textContent = tutorialSteps[tutorialStep][0];
-  $('tutorial-text').textContent = tutorialStep === 0 && hudView.isTouch
-    ? '拖左下搖桿行路，喺右半邊滑動睇四周。'
-    : tutorialSteps[tutorialStep][1];
+  const touchText = tutorialStep === 0 ? '拖左下搖桿行路，喺右半邊滑動睇四周。'
+    : tutorialStep === 2 ? '行近後，點選畫面提示、右下角粉紅按鈕或場景入面嘅目標。' : null;
+  $('tutorial-text').textContent = hudView.isTouch && touchText ? touchText : tutorialSteps[tutorialStep][1];
   tutorialCard.classList.remove('hidden');
 }
 function beginTutorial() {
@@ -1322,7 +1390,7 @@ $('full-map-canvas')?.addEventListener('click', (e) => {
 const SHUTTLE_SPOTS = {
   mk:      { x: -8,  z: -196, label: '🛍️ 旺角朗豪坊及女人街 Mong Kok' },
   ymt:     { x: -52, z: -126, label: '🏮 舊油麻地警署及果欄 Yau Ma Tei' },
-  dgjs:    { x: 34,  z: -73.0, label: '🏫 佐敦道一號拔萃女小學 DGJS' },
+  dgjs:    { x: 34,  z: -73.0, label: '🏫 女拔 DGJS · ↑ 行到藍圈入校園 / Walk up to the blue ring' },
   tst:     { x: -66, z: 106,  label: '🕰️ 尖沙咀海濱鐘樓 TST Waterfront' },
   central: { x: -24, z: 235,  label: '🎡 中環海濱及摩天輪 Central Harbourfront' },
 };
@@ -1353,20 +1421,66 @@ document.querySelectorAll('[data-emote]').forEach(btn => {
 });
 
 // ---------------- World Interaction Dispatch ----------------
-function doInteract() {
+function refreshProximity(cycle = false) {
+  const previous = street.selected;
+  const previousCount = street.nearby.length;
+  const selected = street.update(girl.position, cycle);
+  const count = street.nearby.length;
+  // Avoid rewriting DOM every walking frame. A quiz or reset can also hide
+  // the prompt independently, so check visibility before reusing it.
+  if (previous === selected && previousCount === count &&
+      interactPrompt.classList.contains('hidden') === !selected) return;
+  const kind = selected?.kind;
+  const ref = selected?.ref;
+  state.nearChest = kind === 'chest' ? ref : null;
+  state.nearBell = kind === 'bell';
+  state.nearGate = kind === 'gate';
+  state.nearFerry = kind === 'ferry' ? ref : null;
+  state.nearNpc = kind === 'npc' ? ref : null;
+  state.nearDog = kind === 'dog';
+  state.nearCat = kind === 'cat';
+  state.nearMtr = kind === 'mtr' ? ref : null;
+  if (!selected) {
+    setPrompt(null);
+    return;
+  }
+
+  const bells = kind === 'bell' || (kind === 'npc' && ref.opensGame === 'bells');
+  const pier = kind === 'ferry' && FERRY_PIERS[ref];
+  const label = kind === 'chest' ? '開寶箱 Open Chest!'
+    : bells ? '🎵 合奏女拔手鈴 Play Handbells!'
+    : kind === 'gate' ? '🏫 進入女拔校園 School Tour'
+    : pier ? `⛴️ 搭天星小輪去${pier.destName}${pier.id === 'tst-prom' ? '（遊戲捷徑）' : ''}！`
+    : kind === 'npc' ? '同同學傾偈 Talk!'
+    : kind === 'dog' ? '摸吓小狗 Pet the puppy!'
+    : kind === 'cat' ? '摸吓招財貓 Lucky cat!'
+    : '🚇 選擇港鐵站 Choose MTR Station';
+  const key = kind === 'npc' ? 'T' : 'E';
+  const extra = count > 1 ? ` <span class="key-cap">Q 換 / Next · ${street.nearby.indexOf(selected) + 1}/${count}</span>` : '';
+  interactPrompt.setAttribute('aria-keyshortcuts', key + ' Enter');
+  actionBtn.setAttribute('aria-label', label);
+  setPrompt(`<span class="key-cap">${key} / Enter</span> ${label}${extra}`);
+  actionBtn.textContent = kind === 'chest' ? '🎁' : bells ? '🎵' : pier ? '⛴️'
+    : kind === 'gate' ? '🏫' : kind === 'dog' ? '🐶' : kind === 'cat' ? '🐱' : kind === 'mtr' ? '🚇' : '💬';
+}
+
+function doInteract(code) {
+  if (!playfieldAvailable()) return;
+  refreshProximity();
+  const entry = street.target(code);
+  if (!entry) return;
   notePlayerActivity();
-  if (state.nearChest) interactions.activateByRef('chest', state.nearChest);
-  else if (state.nearBell && world.dgjsBellStand) interactions.activateByRef('bell', world.dgjsBellStand);
-  else if (state.nearFerry != null) interactions.activateByRef('ferry', state.nearFerry);
-  else if (state.nearNpc) interactions.activateByRef('npc', state.nearNpc);
-  else if (state.nearDog && !dogFollowing) interactions.activateByRef('dog', dog);
-  else if (state.nearCat) interactions.activateByRef('cat', luckyCat);
-  else if (state.nearMtr != null) interactions.activateByRef('mtr', state.nearMtr);
+  interactions.activate(entry);
 }
 
 // ---------------- Input & Keyboard Quiz / Map Shortcuts ----------------
+bindChoiceKeys($('quiz-answers'), { grid: true });
+bindChoiceKeys($('mtr-station-list'));
+bindChoiceKeys($('map-screen'));
+
 const input = new InputController({
-  onAction: action => {
+  playfield: canvas,
+  onAction: (action, code) => {
     if (action === INPUT_ACTIONS.pause && modalOverlayOpen) {
       setKeepsakeOpen('album', false);
       setKeepsakeOpen('stamps', false);
@@ -1375,17 +1489,18 @@ const input = new InputController({
       if (miniGames.isOpen) miniGames.close();
       return;
     }
-    if (action === INPUT_ACTIONS.interact) doInteract();
+    if (action === INPUT_ACTIONS.interact) doInteract(code);
+    else if (action === INPUT_ACTIONS.cycle) refreshProximity(true);
     else if (action === INPUT_ACTIONS.pause) setPaused(state.phase === 'play');
     else if (action === INPUT_ACTIONS.cameraReset) resetCamera();
   },
-  canAction: action => action === INPUT_ACTIONS.pause
+  canAction: action => !schoolVisit && (action === INPUT_ACTIONS.pause
     ? state.phase === 'play' || state.phase === 'paused' || modalOverlayOpen
-    : state.phase === 'play' && !modalOverlayOpen,
+    : state.phase === 'play' && !modalOverlayOpen),
 });
 
 window.addEventListener('keydown', e => {
-  if (!isGameShortcut(e) || e.repeat) return;
+  if (schoolVisit || !isGameShortcut(e) || e.repeat) return;
   if (e.code === 'KeyM' && state.phase === 'play') {
     const mapHidden = $('map-screen').classList.contains('hidden');
     if (mapHidden && modalOverlayOpen) return;
@@ -1442,7 +1557,7 @@ MTR_STATIONS.forEach((station, i) => {
   scene.add(hitArea);
   interactions.register(hitArea, 'mtr', i, {
     distance: GAME_CONFIG.interactionDistance.mtr,
-    activate: () => { state.nearMtr = i; rideMtr(); },
+    activate: () => openMtrModal(i),
   });
 });
 FERRY_PIERS.forEach((pier, i) => {
@@ -1453,7 +1568,7 @@ FERRY_PIERS.forEach((pier, i) => {
   scene.add(hitArea);
   interactions.register(hitArea, 'ferry', i, {
     distance: GAME_CONFIG.interactionDistance.ferry,
-    activate: () => { state.nearFerry = i; rideStarFerry(i); },
+    activate: () => rideStarFerry(i),
   });
 });
 if (world.dgjsBellStand) {
@@ -1470,6 +1585,13 @@ if (world.dgjsBellStand) {
     },
   });
 }
+
+interactions.register(world.dgjsGate, 'gate', world.dgjsGate, {
+  distance: GAME_CONFIG.interactionDistance.gate,
+  activate: () => openSchoolTour(),
+});
+
+const street = new StreetActions(interactions.entries);
 
 const hoverRing = new THREE.Mesh(
   new THREE.RingGeometry(.72, .9, 28),
@@ -1689,13 +1811,7 @@ const toast = (message, duration = 2400) => hudView.toast(message, duration);
 const setPrompt = html => hudView.setPrompt(html);
 
 function nearestUnopenedChestHint() {
-  let best = null, bestD = Infinity;
-  for (const ch of chests) {
-    if (ch.userData.opened || ch.userData.active === false) continue;
-    const d = Math.hypot(ch.position.x - girl.position.x, ch.position.z - girl.position.z);
-    if (d < bestD) { bestD = d; best = ch; }
-  }
-  return best ? best.userData.hint : null;
+  return nearestChest(girl.position, chests)?.userData.hint ?? null;
 }
 
 function updateObjectiveGuide() {
@@ -1710,30 +1826,17 @@ function updateObjectiveGuide() {
     state.waypoint = null;
   }
 
-  let targetX = null, targetZ = null, targetHint = null, bestChest = null, distance = Infinity;
-  if (state.waypoint) {
-    targetX = state.waypoint.x;
-    targetZ = state.waypoint.z;
-    targetHint = state.waypoint.hint;
-    distance = Math.hypot(targetX - girl.position.x, targetZ - girl.position.z);
-  } else {
-    for (const chest of chests) {
-      if (chest.userData.opened || chest.userData.active === false) continue;
-      const d = Math.hypot(chest.position.x - girl.position.x, chest.position.z - girl.position.z);
-      if (d < distance) { bestChest = chest; distance = d; }
-    }
-    if (bestChest) {
-      targetX = bestChest.position.x;
-      targetZ = bestChest.position.z;
-      targetHint = bestChest.userData.hint;
-    }
-  }
-
-  if (targetX == null) {
+  const bestChest = state.waypoint ? null : nearestChest(girl.position, chests);
+  const destination = state.waypoint ?? bestChest?.position;
+  if (!destination) {
     hudView.hideObjective();
     trailCrumbs.forEach(c => { c.visible = false; });
     return;
   }
+  const via = nextCrossing(girl.position, destination, MTR_STATIONS, FERRY_PIERS);
+  const { x: targetX, z: targetZ } = via ?? destination;
+  const targetHint = via?.hint ?? state.waypoint?.hint ?? bestChest.userData.hint;
+  const distance = Math.hypot(targetX - girl.position.x, targetZ - girl.position.z);
   for (const chest of chests) {
     if (!chest.userData.beacon?.material) continue;
     chest.userData.beacon.material.opacity = chest === bestChest ? 0.12 : 0.057;
@@ -1952,6 +2055,10 @@ $('chest-continue-btn').addEventListener('click', () => {
   if (sessionHasExpired(state)) return showVictory({ timedOut: true });
   sfx.click();
   quizView.hideResult();
+  // Returning early from the first chest must release its cinematic camera.
+  // Otherwise a quick map shuttle points held directions back at the old chest.
+  state.wowUntil = 0;
+  state.wowChest = null;
   autoSaveProgress();
   if (chestGoal() > 0 && missionStatus(state, chestGoal()).complete) showVictory();
   else {
@@ -1963,6 +2070,7 @@ $('chest-continue-btn').addEventListener('click', () => {
 // ---------------- Victory & Zero-Leak Soft Replay ----------------
 function showVictory({ timedOut = false } = {}) {
   if (state.phase === 'victory') return;
+  schoolVisit?.close();
   cancelQuestionAdvance();
   clearPlayInput();
   state.phase = 'victory';
@@ -2006,6 +2114,9 @@ function showVictory({ timedOut = false } = {}) {
 }
 
 function resetRunToStart() {
+  schoolVisit?.close();
+  schoolPassport.stars.clear();
+  schoolPassport.played.clear();
   cancelQuestionAdvance();
   multiplayer.leaveRoom();
   hudView.updateMultiplayerHud(multiplayer);
@@ -2451,7 +2562,8 @@ function loop() {
 
   // These presentations cover the entire street. Keep room presence live,
   // but skip street animation, collision, pickups, guidance and map painting.
-  if (arcadeCoverOpen || ferryBusy || mtrBusy) {
+  if (arcadeCoverOpen || ferryBusy || mtrBusy || schoolVisit) {
+    schoolVisit?.controller?.render(dt);
     if (multiplayer.active) multiplayer.update(dt);
     return;
   }
@@ -2628,77 +2740,7 @@ function loop() {
       }
     }
 
-    // Proximity prompts (with 0.5m anti-flicker hysteresis so prompts never jitter at boundary!)
-    let nearChest = null;
-    for (const ch of chests) {
-      if (ch.userData.opened || ch.userData.active === false) continue;
-      const limit = state.nearChest === ch ? 3.85 : 3.3;
-      if (Math.hypot(ch.position.x - girl.position.x, ch.position.z - girl.position.z) < limit) {
-        nearChest = ch; break;
-      }
-    }
-    const bellLimit = state.nearBell ? 5.05 : 4.5;
-    const nearBell = !nearChest && world.dgjsBellStand &&
-      Math.hypot(world.dgjsBellStand.position.x - girl.position.x, world.dgjsBellStand.position.z - girl.position.z) < bellLimit;
-
-    let nearFerry = null;
-    if (!nearChest && !nearBell && !ferryBusy) {
-      for (let i = 0; i < FERRY_PIERS.length; i++) {
-        const fp = FERRY_PIERS[i];
-        const limit = state.nearFerry === i ? 8.4 : 7.8;
-        if (Math.hypot(fp.x - girl.position.x, fp.z - girl.position.z) < limit) { nearFerry = i; break; }
-      }
-    }
-
-    let nearNpc = null;
-    if (!nearChest && !nearBell && nearFerry == null) {
-      for (const npc of npcs) {
-        const limit = state.nearNpc === npc ? 3.35 : 2.8;
-        if (Math.hypot(npc.model.position.x - girl.position.x, npc.model.position.z - girl.position.z) < limit) {
-          nearNpc = npc; break;
-        }
-      }
-    }
-    const nearDog = !nearChest && !nearBell && nearFerry == null && !nearNpc && !dogFollowing &&
-      Math.hypot(dog.position.x - girl.position.x, dog.position.z - girl.position.z) < (state.nearDog ? 3.0 : 2.5);
-    const nearCat = !nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !catRubbed &&
-      Math.hypot(luckyCat.position.x - girl.position.x, luckyCat.position.z - girl.position.z) < (state.nearCat ? 3.2 : 2.7);
-    let nearMtr = null;
-    if (!nearChest && !nearBell && nearFerry == null && !nearNpc && !nearDog && !nearCat && !mtrBusy) {
-      for (let i = 0; i < MTR_STATIONS.length; i++) {
-        const s = MTR_STATIONS[i];
-        const limit = state.nearMtr === i ? 6.6 : 6.0;
-        if (Math.hypot(s.x - girl.position.x, s.z - girl.position.z) < limit) { nearMtr = i; break; }
-      }
-    }
-
-    if (nearChest !== state.nearChest || nearBell !== state.nearBell || nearFerry !== state.nearFerry ||
-        nearNpc !== state.nearNpc || nearDog !== state.nearDog || nearCat !== state.nearCat || nearMtr !== state.nearMtr) {
-      state.nearChest = nearChest;
-      state.nearBell = nearBell;
-      state.nearFerry = nearFerry;
-      state.nearNpc = nearNpc;
-      state.nearDog = nearDog;
-      state.nearCat = nearCat;
-      state.nearMtr = nearMtr;
-      if (nearChest) setPrompt('<span class="key-cap">E</span> 開寶箱 Open Chest!');
-      else if (nearBell) setPrompt('<span class="key-cap">E</span> 🎵 敲響女拔手鈴 Play DGJS Handbells!');
-      else if (nearFerry != null) {
-        const pier = FERRY_PIERS[nearFerry];
-        setPrompt(`<span class="key-cap">E</span> ⛴️ 搭天星小輪去${pier.destName}${pier.id === 'tst-prom' ? '（遊戲捷徑）' : ''}！`);
-      }
-      else if (nearNpc?.opensGame === 'bells')
-        setPrompt('<span class="key-cap">E</span> 🎵 同同學合奏女拔手鈴 Play Handbells!');
-      else if (nearNpc) setPrompt('<span class="key-cap">E</span> 同同學傾偈 Talk!');
-      else if (nearDog) setPrompt('<span class="key-cap">E</span> 摸吓小狗 Pet the puppy!');
-      else if (nearCat) setPrompt('<span class="key-cap">E</span> 摸吓招財貓 Lucky cat!');
-      else if (nearMtr != null) {
-        setPrompt(`<span class="key-cap">E</span> 🚇 選擇港鐵站（可過海去中環！）Choose MTR Station`);
-      } else setPrompt(null);
-
-      actionBtn.textContent =
-        nearChest ? '🎁' : (nearBell || nearNpc?.opensGame === 'bells') ? '🎵' : nearFerry != null ? '⛴️' : nearDog ? '🐶' : nearCat ? '🐱' : nearMtr != null ? '🚇' : '💬';
-    }
+    refreshProximity();
   }
   lastMovingFlag = speedFactor > 0.1;
 
@@ -2857,6 +2899,7 @@ window.__dg = {
 };
 
 window.addEventListener('beforeunload', () => {
+  schoolVisit?.close();
   multiplayer.leaveRoom();
   miniGames.stopCurrent();
   quiz.dispose();
@@ -2872,5 +2915,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && mtrBusy) setKeepsakeOpen('mtr', false);
 });
 window.addEventListener('pagehide', () => {
+  schoolVisit?.close();
   if (mtrBusy) setKeepsakeOpen('mtr', false);
 });

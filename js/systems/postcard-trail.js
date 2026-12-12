@@ -83,93 +83,20 @@ export function createPostcardTrail({ previous = [], random = Math.random } = {}
   };
 }
 
-// All interactive controls are native buttons: play by touch, mouse or keyboard.
-// No timer, pointer precision, outside services or saved player information.
-export function mountPostcardTrail({ doc, stage, status, trail, back, onReward, onReplay, onCorrect }) {
-  const el = (tag, text = '', className = '') => {
-    const node = doc.createElement(tag);
-    node.textContent = text;
-    if (className) node.className = className;
-    return node;
-  };
-  const button = (text, action, className = 'secondary-btn') => {
-    const node = el('button', text, className);
-    node.type = 'button';
-    node.dataset.postcardAction = action;
-    node.style.minHeight = '44px';
-    return node;
-  };
-  const panel = el('div');
-  stage.replaceChildren(panel, back);
-  const heading = (text, description) => {
-    const h = el('h3', text);
-    h.tabIndex = -1;
-    h.setAttribute('aria-describedby', 'postcard-description');
-    const p = el('p', description);
-    p.id = 'postcard-description';
-    const card = el('div', '', 'detective-clue');
-    card.append(h, p);
-    panel.replaceChildren(card);
-    return h;
-  };
-  const feedback = el('p', '', 'minigame-status');
-  feedback.setAttribute('role', 'status');
-  feedback.setAttribute('aria-atomic', 'true');
-  function question() {
-    const { area, target, choices } = trail.stop;
-    const h = heading(trail.round + '/' + trail.total + ' · ' + area, target.clue);
-    const list = el('div', '', 'minigame-menu-grid');
-    list.setAttribute('role', 'group');
-    list.setAttribute('aria-labelledby', 'postcard-description');
-    for (const choice of choices) {
-      const btn = button(choice.zh + ' · ' + choice.en, 'guess');
-      btn.dataset.postcardChoice = choice.id;
-      list.append(btn);
-    }
-    feedback.textContent = '';
-    panel.append(list, feedback, button('💡 看提示 · Read a hint', 'hint'));
-    status.textContent = '';
-    h.focus();
-  }
-  function stamp() {
-    const { target } = trail.stop;
-    const h = heading('📬 ' + target.zh + ' · ' + target.en, target.fact);
-    panel.append(button(trail.round === trail.total ? '領取旅程獎勵 · Collect reward' : '打開下一張 · Next postcard', 'next', 'big-btn'));
-    status.textContent = '已蓋印 · Stamped: ' + trail.round + '/' + trail.total;
-    h.focus();
-  }
-  function finish() {
-    const h = heading('📮 三張明信片收齊了！ · Postcard trail complete!', '你的足跡 · Your trail: ' + trail.stamps.map(c => c.zh + ' / ' + c.en).join(' → '));
-    panel.append(button('再走一條新路線 · Play a new trail', 'replay', 'big-btn'));
-    status.textContent = '旅程獎勵 · Trail reward: +' + POSTCARD_POINTS;
-    h.focus();
-    onReward(POSTCARD_POINTS);
-  }
-  function click(event) {
-    const btn = event.target.closest('button');
-    if (!btn || btn.disabled || !panel.contains(btn)) return;
-    switch (btn.dataset.postcardAction) {
-      case 'hint': feedback.textContent = '💡 ' + trail.stop.target.hint; break;
-      case 'guess': {
-        const result = trail.guess(btn.dataset.postcardChoice);
-        if (result === 'correct') { onCorrect(); stamp(); }
-        if (result === 'retry') {
-          btn.disabled = true;
-          feedback.textContent = '再試試 · Try again. ' + trail.stop.target.hint;
-          panel.querySelector('[data-postcard-choice]:not(:disabled)')?.focus();
-        }
-        break;
-      }
-      case 'next': {
-        const result = trail.advance();
-        if (result === 'next') question();
-        if (result === 'complete') finish();
-        break;
-      }
-      case 'replay': onReplay(); break;
-    }
-  }
-  panel.addEventListener('click', click);
-  question();
-  return () => panel.removeEventListener('click', click);
+// Keep all album UI, styling and illustrations off the startup path. Leaving
+// while the chunk is in flight must not resurrect an old trail or its handlers.
+export function mountPostcardTrail(options) {
+  const { stage, status, back } = options;
+  let disposed = false;
+  let unmount;
+  stage.replaceChildren(back);
+  status.textContent = '打開郵袋中… · Opening the mail…';
+  import('./postcard-view.js').then(({ mountAlbum }) => {
+    if (!disposed) unmount = mountAlbum({ ...options, points: POSTCARD_POINTS });
+  }).catch(() => {
+    if (disposed) return;
+    status.textContent = '請再試一次。 · Please reopen the trail.';
+    back.focus();
+  });
+  return () => { disposed = true; unmount?.(); };
 }

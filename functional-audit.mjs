@@ -220,10 +220,12 @@ try {
     await startGame(page);
     await teleport(page, 'window.__dg.npcs[0].model', { x: 0, z: -1.5 });
     const scoreBefore = await page.evaluate(() => window.__dg.state.score);
-    await page.keyboard.press('KeyE'); await delay(150);
+    await page.keyboard.press('KeyE'); await delay(100);
+    assert(await page.evaluate(() => !window.__dg.npcs[0].talked), 'E does not start classmate conversations');
+    await page.keyboard.press('KeyT'); await delay(150);
     const npc = await page.evaluate(() => ({ score: window.__dg.state.score, talked: window.__dg.npcs[0].talked }));
     assert(npc.talked && npc.score === scoreBefore + 20, 'NPC conversation awards its one-time bonus');
-    await page.keyboard.press('KeyE'); await delay(100);
+    await page.keyboard.press('KeyT'); await delay(100);
     assert(await page.evaluate(expected => window.__dg.state.score === expected, npc.score),
       'completed NPC reward cannot be earned twice');
 

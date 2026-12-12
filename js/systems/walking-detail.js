@@ -51,7 +51,7 @@ export function createNpcDetails() {
 }
 
 // Three compiles a separate program for every number of point lights. Keep a
-// fixed-size set on desktop rather than using all 17 signs + up to 28 chests.
+// fixed-size set on desktop rather than using every sign and chest at once.
 // Runs after world matrices update and before Three builds its light list.
 export function createLightBudget(scene, focus, limit = 6) {
   const lights = [];

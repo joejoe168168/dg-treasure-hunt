@@ -143,7 +143,16 @@ try {
           keys.map(key => ({ lane: Number(key.dataset.bellLane), width: key.offsetWidth, y: key.offsetTop })));
         assert.deepEqual(handbells.map(key => key.lane), [1, 2, 3, 4, 5, 6, 7]);
         assert.ok(handbells.every(key => key.width >= 44), gameLabel + ': seven comfortable touch targets');
-        assert.equal(new Set(handbells.map(key => key.y)).size, width <= 430 ? 2 : 1);
+        assert.equal(new Set(handbells.map(key => key.y)).size, 1, 'Seven keys must stay under their lanes');
+        const aligned = await page.evaluate(() => {
+          const canvas = document.querySelector('.rhythm-canvas').getBoundingClientRect();
+          return [...document.querySelectorAll('.bell-btn kbd')].every((key, i) => {
+            const rect = key.getBoundingClientRect();
+            return key.textContent === String(i + 1) &&
+              Math.abs(rect.x + rect.width / 2 - (canvas.x + canvas.width * (i + .5) / 7)) < 1;
+          });
+        });
+        assert.ok(aligned, gameLabel + ': digits are centred beneath the corresponding tubes');
         assert.ok(await page.$eval('.bell-next-note', cue => cue.getClientRects().length > 0 && cue.textContent.trim().length > 0));
       }
 
@@ -159,6 +168,7 @@ try {
         }
         await press('.hk-tile');
       } else if (game === 'postcards') {
+        await page.waitForSelector('[data-postcard-choice]');
         await press('[data-postcard-action="hint"]');
         assert.ok(await page.$eval('#minigame-stage [role="status"]', x => x.textContent.length > 2));
       } else {

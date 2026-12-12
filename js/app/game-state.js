@@ -15,6 +15,7 @@ export function createGameState() {
     nearMtr: null,
     nearFerry: null,
     nearBell: false,
+    nearGate: false,
     nearNpc: null,
     nearDog: false,
     boostUntil: 0,

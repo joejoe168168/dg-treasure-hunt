@@ -1,0 +1,134 @@
+/* Scoped to the lazily loaded activity tray. No new global canvas/button rules. */
+#school-game:not([hidden]) {
+  display: grid;
+  place-items: center;
+  background: rgba(19, 39, 70, .61);
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sg-game {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(100%, 696px);
+  min-width: 0;
+  border: 2px solid #fff;
+  border-radius: 25px;
+  padding: clamp(9px, 1.8vw, 20px);
+  background: #fffcf2;
+  color: #233562;
+  box-shadow: 0 16px 48px #0b18434d;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(9px, 1.6vh, 14px);
+  font: 600 clamp(14px, 2vw, 17px)/1.35 var(--font-ui, sans-serif);
+  text-align: left;
+}
+.sg-game [hidden] { display: none !important; }
+.sg-head, .sg-info, .sg-controls, .sg-options { display: flex; align-items: center; gap: 8px; }
+.sg-head { justify-content: space-between; }
+.sg-title {
+  flex: 1;
+  text-align: center;
+  font-size: clamp(16px, 3.2vw, 23px);
+  line-height: 1.14;
+  margin: 0;
+  color: #233562;
+}
+.sg-game button {
+  min-height: 44px;
+  color: #233562;
+  border: 1px solid #c4cce0;
+  border-radius: 14px;
+  background: #f0f4fc;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: .92em;
+  font-weight: 700;
+  line-height: 1.16;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  position: relative;
+}
+.sg-game button:disabled { opacity: .66; cursor: default; }
+.sg-game button:focus-visible { z-index: 1; outline: 3px solid #da7100; outline-offset: 2px; box-shadow: 0 0 0 5px #fff; }
+.sg-game button:active { filter: brightness(.91); }
+.sg-board {
+  min-width: 0;
+  width: 100%;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #c7e4df;
+  align-self: center;
+}
+.sg-art { width: 100%; height: auto; display: block; aspect-ratio: 2; pointer-events: none; }
+.sg-sheet { position: absolute; inset: 0; background: #14214ca8; display: grid; place-items: center; }
+.sg-game .sg-resume { background: #ffe08a; min-width: 126px; }
+.sg-pad { display: grid; gap: 10px; align-content: center; min-width: 0; }
+.sg-hint, .sg-status { margin: 0; }
+.sg-translation { display: block; color: #435579; margin-top: 2px; font-weight: 500; font-size: .88em; }
+.sg-score {
+  flex: 0 0 auto;
+  background: #edeafb;
+  color: #41378a;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: .93em;
+}
+.sg-status { font-size: .96em; color: #17625b; }
+.sg-controls { align-items: stretch; }
+.sg-game .sg-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  min-height: 58px;
+  border: 1px solid #314a98;
+  border-bottom: 4px solid #243978;
+  background: #3957aa;
+  color: white;
+  padding: 8px 5px;
+  font-size: 1.04em;
+}
+.sg-game .sg-action:is([data-cue="ready"], [aria-pressed="true"]) {
+  background: #ffdd70;
+  border-color: #aa6e15;
+  color: #14254c;
+}
+.sg-game .sg-action[data-cue="checked"] { background: #226658; border-color: #164038; }
+.sg-key {
+  border-radius: 7px;
+  color: #172f64;
+  padding: 3px;
+  min-width: 1.55em;
+  text-align: center;
+  font-size: .88em;
+  line-height: 1.15;
+  background: #fffcf2;
+}
+.sg-options { justify-content: center; }
+.sg-finished .sg-restart { background: #ffdf77; border-color: #d09b3c; min-width: 105px; }
+@media (max-width: 500px) {
+  .sg-head { gap: 4px; }
+  .sg-game .sg-head button { font-size: 12px; min-width: 44px; padding: 6px; }
+  .sg-controls { gap: 6px; }
+  .sg-game .sg-action { font-size: 14px; flex-direction: column; gap: 4px; padding: 6px 3px; }
+  .sg-status { font-size: 13px; }
+  .sg-name { overflow-wrap: anywhere; }
+}
+@media (max-height: 550px) and (min-width: 541px) {
+  .sg-game { grid-template-columns: minmax(0, 1.34fr) minmax(220px, 1fr); width: min(100%, 980px); padding: 9px; gap: 9px; }
+  .sg-head { grid-column: 1 / -1; }
+  .sg-pad { gap: 6px; font-size: 14px; }
+  .sg-pad .sg-controls, .sg-pad .sg-options { gap: 6px; }
+  .sg-game .sg-action { flex-direction: column; min-height: 48px; gap: 2px; font-size: 13px; padding: 4px; }
+  .sg-name { overflow-wrap: anywhere; }
+  .sg-game .sg-options button { padding: 6px; }
+  .sg-translation { font-size: 12px; }
+}

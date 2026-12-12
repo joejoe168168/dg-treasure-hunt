@@ -136,7 +136,7 @@ try {
   assert.ok(await desktop.evaluate(() => document.getElementById('game-canvas').width * document.getElementById('game-canvas').height < 5_000_001));
   await desktop.close();
 
-  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390], [768, 1024]]) {
     const page = await open({ width, height, touch: true, dpr: 2 });
     const startLayout = await page.evaluate(() => {
       const card = document.querySelector('.start-card');
@@ -206,6 +206,32 @@ try {
       await client.detach();
     }
 
+    // The joystick hit zone used to intercept the left and centre of the
+    // prompt; on short phones the photo toast also covered the action.
+    await page.evaluate(() => {
+      document.getElementById('tutorial-skip').click();
+      window.__dg.girl.position.set(34, 0, -72.2);
+    });
+    await page.waitForFunction(() => window.__dg.album.some(p => p.name.includes('DGJS')));
+    await page.evaluate(() => window.__dg.girl.position.copy(window.__dg.world.dgjsGate.position));
+    await page.keyboard.press('KeyR');
+    await page.waitForFunction(() => window.__dg.state.nearGate);
+    const hits = await page.evaluate(() => {
+      const hit = (id, fraction) => {
+        const target = document.getElementById(id);
+        const r = target.getBoundingClientRect();
+        return target.contains(document.elementFromPoint(r.left + r.width * fraction, r.top + r.height / 2));
+      };
+      const prompt = document.getElementById('interact-prompt').getBoundingClientRect();
+      const toast = document.getElementById('toast').getBoundingClientRect();
+      return {
+        action: hit('action-btn', .5),
+        prompt: [.15, .5, .85].every(f => hit('interact-prompt', f)),
+        clear: toast.bottom <= prompt.top || toast.top >= prompt.bottom,
+      };
+    });
+    assert.deepEqual(hits, { action: true, prompt: true, clear: true }, `${width}x${height} interaction targets`);
+
     if (width === 844) {
       await page.evaluate(() => window.__dg.openChest(window.__dg.chests[0]));
       await page.waitForSelector('#quiz-screen:not(.hidden)');
@@ -222,7 +248,7 @@ try {
     await page.close();
   }
   assert.deepEqual(failures, []);
-  console.log('Controls audit passed: offline desktop plus four touch sizes, focus, input cancellation, concurrent thumb input, and draw caps.');
+  console.log('Controls audit passed: offline desktop plus five touch sizes, prompt hit areas, focus, input cancellation, concurrent thumb input, and draw caps.');
 } finally {
   await browser?.close();
   await server?.close();

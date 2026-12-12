@@ -60,8 +60,8 @@ try {
     variant: window.__dg.state.characterVariant,
     mpEnabled: window.__dg.multiplayer.enabled,
   }));
-  assert.equal(grandState.goal, 28);
-  assert.equal(grandState.totalChests, 28);
+  assert.equal(grandState.goal, 30);
+  assert.equal(grandState.totalChests, 30);
   assert.equal(grandState.timeMode, 'sunset');
   assert.equal(grandState.variant, 'curvy');
   assert.equal(grandState.mpEnabled, true);
@@ -105,7 +105,7 @@ try {
     window.__dg.girl.position.set(bellNpc.model.position.x, 0, bellNpc.model.position.z - 1.5);
   });
   await delay(180);
-  await pageA.keyboard.press('KeyE');
+  await pageA.keyboard.press('KeyT');
   await pageA.waitForSelector('#minigame-screen:not(.hidden)');
   await delay(250);
   await pageA.click('#minigame-close-btn');

@@ -214,7 +214,7 @@ try {
         entries: interactions.entries.map(entry => [entry.kind, entry.root.uuid]) };
     });
     const before = await layout();
-    assert.equal(before.entries.length, 49);
+    assert.equal(before.entries.length, 52);
     await releaseModels();
     assert.deepEqual(await layout(), before);
     await context.close();
@@ -248,7 +248,7 @@ try {
       return [window.__camLock, ...camera.position.toArray(), !document.getElementById('hud').classList.contains('hidden'),
         renderer.info.render.frame > 0, chests.length, world.colliders.length > 0];
     });
-    assert.deepEqual(result, [true, ...views[key], ['dog', 'chest', 'npc'].includes(key), true, 28, true], key);
+    assert.deepEqual(result, [true, ...views[key], ['dog', 'chest', 'npc'].includes(key), true, 30, true], key);
     assert.equal(rooms(), 0);
     await context.close();
     console.log('Passed: direct ' + key + (touch ? ' on touch' : ' on desktop'));

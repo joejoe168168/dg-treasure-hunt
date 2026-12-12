@@ -30,7 +30,7 @@ const directions = [
   { dx: 0, dz: 1, key: 'ArrowUp' }, { dx: 1, dz: 0, key: 'ArrowLeft' },
   { dx: -1, dz: 0, key: 'ArrowRight' }, { dx: 0, dz: -1, key: 'ArrowDown' },
 ];
-const ranges = { chest: 3.3, npc: 2.8, dog: 2.5, cat: 2.7, bell: 4.5, mtr: 6, ferry: 7.8 };
+const ranges = { chest: 3.3, npc: 2.8, dog: 2.5, cat: 2.7, bell: 4.5, gate: 2.1, mtr: 6, ferry: 7.8 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function auditRoutes(data) {
@@ -114,7 +114,7 @@ export function auditRoutes(data) {
   }
 
   // Seek an approach that also clears higher-priority proximity prompts.
-  const order = ['chest', 'bell', 'ferry', 'npc', 'dog', 'cat', 'mtr'];
+  const order = ['chest', 'bell', 'ferry', 'gate', 'npc', 'dog', 'cat', 'mtr'];
   const registered = locations.filter(t => t.kind in ranges);
   for (const t of registered) {
     const conflicts = registered.filter(p => p !== t &&
@@ -222,6 +222,9 @@ export async function walkRegions(page, cdp, { touch, height }) {
       const p = t.prompt || t.reach;
       const { ref } = interactions.entries[t.i];
       const matched = () => {
+        const prompt = document.querySelector('#interact-prompt:not(.hidden)');
+        const keys = t.kind === 'npc' ? 'T Enter' : 'E Enter';
+        if (prompt?.getAttribute('aria-keyshortcuts') !== keys) return false;
         if (t.kind === 'chest') return state.nearChest === ref && chests.includes(ref);
         if (t.kind === 'npc') return state.nearNpc === ref && npcs.includes(ref) && ref.model.userData.parts.body.visible;
         if (t.kind === 'mtr') return state.nearMtr === ref;

@@ -1,9 +1,9 @@
 export const SESSION_MODES = Object.freeze({
   full: { label: '完整尋寶 Full hunt', goal: 16, timed: true, traffic: true, durationSeconds: null, description: '暢遊旺角、油麻地、佐敦女拔、尖沙咀及過海中環 16 個精選地標！' },
-  grand: { label: '全港大尋寶 Grand HK', goal: 28, timed: true, traffic: true, durationSeconds: null, description: '暢遊油尖旺全區（旺角、油麻地、佐敦女拔、西九、尖沙咀）及搭天星小輪過中環，挑戰全部 28 個香港地標！' },
+  grand: { label: '全港大尋寶 Grand HK', goal: 30, timed: true, traffic: true, durationSeconds: null, description: '油尖旺 25 個寶箱，再搭天星小輪或港鐵過海，沿中環至西營盤找齊港島 5 個寶箱！' },
   quick: { label: '十分鐘快線 Quick hunt', goal: 3, timed: true, traffic: true, durationSeconds: 600, description: '在十分鐘內完成三個精選地標挑戰。' },
   practice: { label: '三科練習 Balanced practice', goal: 5, timed: true, traffic: false, durationSeconds: null, description: '每個寶箱都有數學、英文和中文各一題。' },
-  explore: { label: '自由探索 Free exploration', goal: 0, timed: false, traffic: false, durationSeconds: null, description: '沒有寶箱目標，自由探索旺角、油麻地、佐敦、西九、尖沙咀及中環。' },
+  explore: { label: '自由探索 Free exploration', goal: 0, timed: false, traffic: false, durationSeconds: null, description: '沒有寶箱目標，自由探索旺角、油麻地、佐敦、西九、尖沙咀、中環及西營盤。' },
   teacher: { label: '教師模式 Teacher mode', goal: 16, timed: false, traffic: false, durationSeconds: null, description: '沒有時間壓力或交通扣分。' },
 });
 
