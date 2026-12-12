@@ -25,6 +25,7 @@ await new Promise(r => setTimeout(r, 3000));
 
 await page.type('#player-name', 'TestGirl');
 await page.click('#start-btn');
+await page.waitForFunction(() => window.__dg?.state.phase === 'play');
 await new Promise(r => setTimeout(r, 1200));
 await page.screenshot({ path: artifactPath('shot-2-game.png') });
 

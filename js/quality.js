@@ -7,9 +7,8 @@
 // ============================================================
 import * as THREE from 'three';
 
-// Use the primary pointer for defaults, not the presence of an unused touchscreen.
-export const IS_TOUCH = matchMedia('(pointer: coarse)').matches ||
-  (!matchMedia('(pointer: fine)').matches && 'ontouchstart' in window);
+import { IS_TOUCH } from './app/device.js';
+export { IS_TOUCH };
 export const QUALITY_PRESETS = Object.freeze({
   low: Object.freeze({ name: 'low', pixelRatio: 1.5, shadows: false, bloom: false, density: .6 }),
   medium: Object.freeze({ name: 'medium', pixelRatio: 2, shadows: true, bloom: false, density: .85 }),
@@ -23,9 +22,7 @@ export const QUALITY_PREFERENCE = preferredQuality;
 // Modern iPhones/iPads support crisp Retina DPR + directional shadows while still
 // skipping dozens of PointLight shader uniforms via SKIP_POINT_LIGHTS below.
 export const INITIAL_PRESET = preferredQuality === 'low' ? QUALITY_PRESETS.low
-  : preferredQuality === 'high' ? QUALITY_PRESETS.high
-    : preferredQuality === 'medium' ? QUALITY_PRESETS.medium
-      : IS_TOUCH ? QUALITY_PRESETS.medium : QUALITY_PRESETS.high;
+  : preferredQuality === 'high' ? QUALITY_PRESETS.high : QUALITY_PRESETS.medium;
 // Auto can resolve to Low only after WebGL starts. World builders read these
 // live bindings before allocating water geometry, shadows and light uniforms.
 export let LOW_FX = INITIAL_PRESET.name === 'low';
@@ -66,8 +63,9 @@ export function chooseQualityPreset(renderer, preference = QUALITY_PREFERENCE) {
   if (caps.software || !caps.isWebGL2 || caps.maxTextureSize < 4096 || caps.maxVaryings < 16) {
     return QUALITY_PRESETS.low;
   }
-  if (IS_TOUCH) return QUALITY_PRESETS.medium;
-  return QUALITY_PRESETS.high;
+  // Keep directional shadows and MSAA in Auto. Full-screen bloom adds multiple
+  // passes per frame, so it is reserved for players who explicitly choose High.
+  return QUALITY_PRESETS.medium;
 }
 
 /**

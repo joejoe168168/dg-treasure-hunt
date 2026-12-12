@@ -463,7 +463,10 @@ export const FERRY_PIERS = [
 ];
 
 // ------------------------------------------------------------
-export function createWorld(scene, renderer = null) {
+// Yield at district boundaries, but finish the complete collision and map
+// layout before play. Only optional GLB detail is allowed to arrive later.
+export async function createWorld(scene, renderer = null, stage = () => {}) {
+  await stage('sky');
   if (renderer && typeof renderer.capabilities?.getMaxAnisotropy === 'function') {
     MAX_ANISO = Math.min(8, Math.max(1, renderer.capabilities.getMaxAnisotropy()));
   }
@@ -623,6 +626,7 @@ export function createWorld(scene, renderer = null) {
     nightOnly.push(stars);
   }
 
+  await stage('roads');
   // ---------------- Kowloon & Central Base Land Masses (y = -0.08m -> ZERO Z-fighting with roads!) ----------------
   const pavementTex = (() => {
     const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -758,6 +762,7 @@ export function createWorld(scene, renderer = null) {
     addHkStreetSign(scene, zh, en, sx, sz, sry);
   }
 
+  await stage('homes');
   // ---------------- Authentic Hong Kong Composite Mansions & Curved-Corner Tong Lau ----------------
   const hkStyles = [
     ['#cfc2ad', 0.58, 'mosaic'],   // Warm cream/buff HK composite mansion
@@ -1092,6 +1097,7 @@ export function createWorld(scene, renderer = null) {
     scene.add(awningMesh);
   }
 
+  await stage('street');
   // ---------------- Two-Sided 3D Neon & LED Cantilevered Signboards over Nathan Rd ----------------
   const neonDefs = [
     { text: '百老匯電器', color: '#ff9a3c', z: -206 },
@@ -1384,8 +1390,9 @@ export function createWorld(scene, renderer = null) {
   }
 
   // ---------------- Add All 4-District Blender GLB & HK Landmarks ----------------
-  addLandmarks(scene, world, { buildingTexture });
+  await addLandmarks(scene, world, { buildingTexture, stage });
 
+  await stage('harbour');
   // ---------------- TST & Central Harbourfront Promenades + Victoria Harbour ----------------
   {
     const promTex = promenadeTexture();
@@ -1538,6 +1545,7 @@ export function createWorld(scene, renderer = null) {
     });
   }
 
+  await stage('traffic');
   // ---------------- Traffic: Blender 4.2 .GLB HK Taxis, KMB Double-Deckers, Minibuses, Private Cars & Ding-Ding Trams ----------------
   const SHARED_VEH_BOX = new THREE.BoxGeometry(1, 1, 1);
   function makeGlbVehicle(glbUrl, fbW, fbH, fbD, fbColor) {
@@ -1930,7 +1938,7 @@ export const STAR_SPOTS = [
 
 export const GIFT_SPOTS = [
   [6, -40], [-6, 15], [-50, 8], [24, -71.5], [-28, -70],
-  [-62, 90], [20, 92], [70, 30], [-90, -55], [5, 122],
+  [-62, 90], [20, 92], [70, 30], [-100, -55], [5, 122], // west of Xiqu/HSR, outside the building
   [48, 8], [-40, -38], [28, -85], [-60, -128], [-22, 236], [42, 240],
   [-10, -182], [32, -216],
 ];
@@ -1942,7 +1950,7 @@ export const FOOD_STALLS = [
   { x: 10.4,  z: 18,   name: '咖喱魚蛋 Curry Fishballs' },
   { x: -53.5, z: 62,   name: '雞蛋仔 Egg Waffles' },
   { x: 10.4,  z: -50,  name: '砵仔糕 Red Bean Cake' },
-  { x: -16.0, z: 120,  name: '富豪雪糕車 Softee Ice Cream' },
+  { x: -16.0, z: 125.5, name: '富豪雪糕車 Softee Ice Cream' },
   { x: -10.4, z: -89.5, name: '絲襪奶茶及菠蘿油 Milk Tea & Bun' },
   { x: -14.0, z: 232,  name: '中環蘭芳園奶茶 Central Milk Tea' },
 ];

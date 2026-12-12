@@ -171,6 +171,38 @@ html, body {
 }
 
 /* ============ Start Screen ============ */
+/* A lightweight harbour at dusk replaces the live 3D preview on first visit. */
+#start-screen:not(.world-ready) {
+  backdrop-filter: none;
+  background: radial-gradient(ellipse at 22% 75%, #e49c9a 0, transparent 50%),
+    linear-gradient(#12214b, #5464a1 54%, #efa78e 79%, #344c80 79%, #132249 100%);
+}
+#start-screen:not(.world-ready)::before {
+  content: ""; position: absolute; inset: 30% 0 21%; pointer-events: none; z-index: -1;
+  background: linear-gradient(#213871, #132449);
+  clip-path: polygon(0 40%, 4% 40%, 4% 26%, 6% 26%, 6% 20%, 7% 20%, 7% 26%, 9% 26%, 9% 58%,
+    12% 58%, 12% 35%, 15% 35%, 15% 65%, 17% 65%, 17% 19%, 18% 12%, 21% 12%, 22% 19%, 22% 68%,
+    26% 68%, 26% 49%, 37% 49%, 37% 66%, 65% 66%, 65% 36%, 71% 36%, 71% 61%, 76% 61%, 76% 26%,
+    77% 26%, 77% 18%, 81% 0, 81% 61%, 85% 61%, 85% 38%, 88% 38%, 88% 49%, 92% 49%, 92% 22%,
+    95% 22%, 95% 51%, 100% 51%, 100% 100%, 0 100%);
+}
+#start-screen:not(.world-ready) .start-card { animation: none; }
+#startup-panel {
+  width: min(410px, 95vw); max-height: var(--overlay-height); overflow: auto;
+  padding: 24px; border-radius: 24px; text-align: center;
+  color: var(--dg-blue); background: var(--card-bg);
+  box-shadow: 0 16px 42px #0d10305c, 0 0 0 4px var(--dg-gold), 0 0 0 8px var(--dg-blue);
+}
+#startup-panel h2 { font-size: clamp(18px, 4vw, 22px); }
+#startup-progress {
+  display: block; margin: 16px 0 10px; width: 100%; height: 15px;
+  border: none; border-radius: 1em; overflow: hidden; background: #dfe5f9;
+  accent-color: var(--dg-blue-light);
+}
+#startup-progress::-webkit-progress-bar { background: #dfe5f9; }
+#startup-progress::-webkit-progress-value { background: var(--dg-blue-light); }
+#startup-status { font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+#startup-retry { margin: 14px auto 0; }
 .start-card {
   width: min(630px, 95vw);
   max-height: 94vh;
@@ -460,7 +492,7 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
 }
 .polaroid-thumb:nth-child(2) { transform: rotate(5deg); }
 .polaroid-thumb:nth-child(3) { transform: rotate(-2deg); }
-.polaroid-thumb img { width: 100%; height: 34px; object-fit: cover; display: block; background: #c5d0e6; }
+.polaroid-thumb canvas { width: 100%; height: 34px; object-fit: cover; display: block; background: #c5d0e6; }
 #confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .confetti-bit {
   position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px;
@@ -486,7 +518,7 @@ body.touch-device #interact-prompt::after { content: "  ·  👆 點擊互動"; 
   box-shadow: 0 8px 18px rgba(40,30,10,.22); transform: rotate(-2deg);
 }
 .polaroid:nth-child(2n) { transform: rotate(2.2deg); }
-.polaroid img { width: 140px; height: 96px; object-fit: cover; display: block; background: #d5deef; }
+.polaroid canvas { width: 140px; height: 96px; object-fit: cover; display: block; background: #d5deef; }
 .polaroid figcaption { margin-top: 7px; font-size: 12px; font-weight: 800; color: #3a4068; }
 .album-empty { color: #66709c; font-size: 14px; margin: 8px 0 16px; }
 #stamp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px; }

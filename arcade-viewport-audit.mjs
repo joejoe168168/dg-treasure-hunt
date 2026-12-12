@@ -108,7 +108,7 @@ try {
 
     const press = selector => touch ? page.tap(selector) : page.click(selector);
     await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => window.__dg?.renderer, { timeout: 60000 });
+    await page.waitForFunction(() => window.__dg?.state, { timeout: 60000 });
     await page.type('#player-name', 'PaperKite');
     await press('#start-btn');
     await page.waitForFunction(() => window.__dg.state.phase === 'play');

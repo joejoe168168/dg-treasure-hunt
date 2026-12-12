@@ -15,9 +15,10 @@ async function measure(name, mobile) {
   });
   else await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
   await page.goto('http://127.0.0.1:8000/', { waitUntil: 'networkidle0', timeout: 60000 });
-  await page.waitForFunction(() => window.__dg?.renderer);
+  await page.waitForFunction(() => window.__dg?.state);
   await page.type('#player-name', `${name}Audit`);
   await page.click('#start-btn');
+  await page.waitForFunction(() => window.__dg?.state.phase === 'play');
   const result = await page.evaluate(() => new Promise(resolve => {
     // Let the start transition and first asset/layout work settle before
     // measuring gameplay frames; otherwise the audit reports startup work as

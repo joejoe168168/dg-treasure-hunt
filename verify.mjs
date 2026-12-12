@@ -17,6 +17,7 @@ const browser = await puppeteer.launch({
   await new Promise(r => setTimeout(r, 2500));
   await pg.type('#player-name', 'X');
   await pg.click('#start-btn');
+  await pg.waitForFunction(() => window.__dg?.state.phase === 'play');
   await new Promise(r => setTimeout(r, 800));
   // morning gameplay view
   await pg.screenshot({ path: artifactPath('verify-morning.png') });
@@ -54,6 +55,7 @@ const browser = await puppeteer.launch({
   await pg.screenshot({ path: artifactPath('verify-mobile-start.png') });
   await pg.type('#player-name', 'M');
   await pg.tap('#start-btn');
+  await pg.waitForFunction(() => window.__dg?.state.phase === 'play');
   await new Promise(r => setTimeout(r, 1200));
   const touchClass = await pg.evaluate(() => document.body.classList.contains('touch-device'));
   // joystick drag UP -> girl should move forward (z increases)

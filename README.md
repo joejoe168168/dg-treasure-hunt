@@ -24,7 +24,7 @@ A 3D educational Hong Kong treasure-hunt web game built with [three.js](https://
 ## Session Modes
 
 - **Classic Hunt (`經典尋寶`)** — Complete the 16 classic TST & Jordan landmark chests.
-- **Grand HK Hunt (`全港大尋寶`)** — Complete all 24 chests across Yau Ma Tei, Jordan (DGJS), TST, and Central!
+- **Grand HK Hunt (`全港大尋寶`)** — Complete all 28 chests across Yau Ma Tei, Jordan (DGJS), TST, and Central!
 - **Quick Hunt (`十分鐘快線`)** — 3 chests against a 10-minute session countdown.
 - **Balanced Practice (`三科練習`)** — 5 chests with one Maths, one English, and one Chinese question each.
 - **Free Exploration (`自由探索`)** — Roam all four districts, ride the Star Ferry & MTR, take Polaroids, and play mini-games with no timers or traffic penalties.
@@ -50,6 +50,11 @@ npm test                   # Headless gameplay smoke test
 npm run test:accessibility # Semantic dialogs, focus trap, keyboard & symbolic feedback audit
 npm run test:functional    # Full desktop/mobile, mouse/touch/keyboard, modes, pickups, MTR & victory audit
 npm run test:performance   # Desktop & mobile FPS, frame-gap, draw-call, geometry & texture budget audit
+npm run test:startup       # After build: cold desktop/touch, delayed models, retry, soft replay, storage and WebGL
+npm run test:startup -- --all-places  # Launch the 18 direct inspection URLs, alternating desktop and touch
+npm run test:walk          # After build: 8 s of walking on desktop + touch portrait/landscape (2x CPU throttle)
+npm run test:walk -- --photos  # Also walk through the Space Museum ring, verify the live album
+npm run test:walk -- --regions # Collision grid + 11 district approaches, 49 prompt positions, 7 photos
 npm run test:chests        # Minimap orientation & collider reachability audit
 npm run test:visual        # Dress close-up, day/night & mobile touch joystick verification
 ```

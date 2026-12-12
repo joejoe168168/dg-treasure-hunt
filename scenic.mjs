@@ -34,6 +34,7 @@ await pg.screenshot({ path: artifactPath(VIEWS[0].name + '.png') });
 
 await pg.type('#player-name', 'Hailey');
 await pg.click('#start-btn');
+await pg.waitForFunction(() => window.__dg?.state.phase === 'play');
 await new Promise(r => setTimeout(r, 1200));
 await pg.evaluate(() => {
   window.__dg.state.phase = 'paused-debug';

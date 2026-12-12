@@ -121,6 +121,7 @@ try {
     const quick = await makePage();
     await quick.type('#player-name', 'QuickAudit');
     await quick.click('[data-session="quick"]'); await quick.click('#start-btn');
+    await quick.waitForFunction(() => window.__dg?.state.phase === 'play');
     const quickState = await quick.evaluate(() => ({
       goal: window.__dg.state.chestGoal,
       active: window.__dg.chests.filter(ch => ch.userData.active).length,
@@ -143,6 +144,7 @@ try {
     const practice = await makePage();
     await practice.type('#player-name', 'PracticeAudit');
     await practice.click('[data-session="practice"]'); await practice.click('#start-btn');
+    await practice.waitForFunction(() => window.__dg?.state.phase === 'play');
     await practice.evaluate(() => window.__dg.openChest(window.__dg.chests[0]));
     const practiceQuestions = await practice.evaluate(() => window.__dg.quiz.questions.map(question => question.subject));
     assert(new Set(practiceQuestions).size === 3 && ['math', 'english', 'chinese'].every(subject => practiceQuestions.includes(subject)),
@@ -152,6 +154,7 @@ try {
     const explore = await makePage();
     await explore.type('#player-name', 'ExploreAudit');
     await explore.click('[data-session="explore"]'); await explore.click('#start-btn');
+    await explore.waitForFunction(() => window.__dg?.state.phase === 'play');
     const exploreState = await explore.evaluate(() => ({ goal: window.__dg.state.chestGoal, traffic: window.__dg.state.trafficEnabled, active: window.__dg.chests.filter(ch => ch.userData.active).length }));
     assert(exploreState.goal === 0 && !exploreState.traffic && exploreState.active === 0, 'free exploration removes objectives and traffic penalties');
     await explore.close();
@@ -159,6 +162,7 @@ try {
     const teacher = await makePage();
     await teacher.type('#player-name', 'TeacherAudit');
     await teacher.click('[data-session="teacher"]'); await teacher.click('#start-btn');
+    await teacher.waitForFunction(() => window.__dg?.state.phase === 'play');
     await teacher.evaluate(() => window.__dg.openChest(window.__dg.chests[0]));
     const teacherState = await teacher.evaluate(() => ({ timed: window.__dg.state.sessionTimed, traffic: window.__dg.state.trafficEnabled, timer: document.getElementById('timer-bar').style.width }));
     assert(!teacherState.timed && !teacherState.traffic && teacherState.timer === '100%', 'teacher mode removes time pressure and traffic penalties');

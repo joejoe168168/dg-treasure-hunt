@@ -9,7 +9,7 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
 await page.goto('http://127.0.0.1:8000/', { waitUntil: 'networkidle0', timeout: 60000 });
-await page.waitForFunction(() => window.__dg?.renderer);
+await page.waitForFunction(() => window.__dg?.state);
 
 const structure = await page.evaluate(() => {
   const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
@@ -29,6 +29,7 @@ assert.equal(structure.initialFocus, 'player-name');
 
 await page.type('#player-name', 'A11yAudit');
 await page.click('#start-btn');
+await page.waitForFunction(() => window.__dg?.state.phase === 'play');
 await page.click('#pause-btn');
 await page.waitForFunction(() => document.activeElement?.id === 'reduced-motion-setting');
 await page.keyboard.down('Shift'); await page.keyboard.press('Tab'); await page.keyboard.up('Shift');

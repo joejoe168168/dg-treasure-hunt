@@ -16,6 +16,7 @@ await new Promise(r => setTimeout(r, 3000));
 
 await pg.type('#player-name', 'X');
 await pg.click('#start-btn');
+await pg.waitForFunction(() => window.__dg?.state.phase === 'play');
 await new Promise(r => setTimeout(r, 1500));
 
 // photo spot test

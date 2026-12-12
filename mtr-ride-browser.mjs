@@ -27,7 +27,7 @@ try {
   browser = await puppeteer.launch({
     executablePath: browserExecutable(), headless: true,
     args: [
-      '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox',
+      '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
       '--disable-background-networking', '--mute-audio', '--autoplay-policy=user-gesture-required',
     ],
   });
@@ -208,15 +208,17 @@ try {
   assert.deepEqual(await position(m.page), [-11.2, 256.5]);
   assert.deepEqual(m.errors, []);
   assert.deepEqual(m.external, []);
-  // Capture a short portrait phase last. Chromium's temporary virtual clock
-  // otherwise affects subsequent click timings in this page.
+  // Keep the clock running: Chromium needs a compositor frame to capture the
+  // portrait ride. Pausing virtual time can deadlock Page.captureScreenshot.
   await m.page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await chooser(m.page, 2, true);
   await m.page.tap('[data-mtr-dest="4"]');
   await stage(m.page, 'boarding');
-  const picture = await m.page.createCDPSession();
-  await picture.send('Emulation.setVirtualTimePolicy', { policy: 'pause' });
   await snap(m.page, 'phone');
+  await finish(m.page);
+  assert.ok((await position(m.page))[1] < -200, 'Portrait return ride lands in Mong Kok');
+  assert.deepEqual(m.errors, []);
+  assert.deepEqual(m.external, []);
   await m.page.close();
   console.log('PASS touch portrait and landscape: real station taps, English, system reduced motion, larger text, 44px controls, global mute, arrival and cancel.');
 } finally {

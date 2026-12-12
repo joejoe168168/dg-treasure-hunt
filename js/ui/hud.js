@@ -147,15 +147,12 @@ export class GameHud {
     }));
   }
 
-  addPolaroid({ name, dataUrl, album }) {
+  addPolaroid({ thumbnail, album }) {
     if (this.albumBtn) this.albumBtn.textContent = `📷 ${album.length}`;
-    if (this.albumThumbs && dataUrl) {
+    if (this.albumThumbs && thumbnail) {
       const thumb = this.doc.createElement('div');
       thumb.className = 'polaroid-thumb';
-      const img = this.doc.createElement('img');
-      img.alt = name;
-      img.src = dataUrl;
-      thumb.appendChild(img);
+      thumb.appendChild(thumbnail);
       this.albumThumbs.appendChild(thumb);
     }
     this.renderAlbum(album);
@@ -168,12 +165,10 @@ export class GameHud {
     this.albumGrid.replaceChildren(...album.map(item => {
       const fig = this.doc.createElement('figure');
       fig.className = 'polaroid';
-      const img = this.doc.createElement('img');
-      img.alt = item.name;
-      img.src = item.dataUrl || '';
+      if (item.image) fig.appendChild(item.image);
       const cap = this.doc.createElement('figcaption');
       cap.textContent = item.name;
-      fig.append(img, cap);
+      fig.appendChild(cap);
       return fig;
     }));
   }

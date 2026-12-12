@@ -317,7 +317,11 @@ function makeSimpleFallback(w, h, d, color) {
   return g;
 }
 
-export function addLandmarks(scene, world, { buildingTexture }) {
+export async function addLandmarks(scene, world, { buildingTexture, stage = () => {} }) {
+  // The hand-built façades are CPU-heavy. Let input, layout and GLB callbacks
+  // run between complete buildings, never halfway through collider registration.
+  const yieldBuild = () => globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
+
   const addCollider = (x, z, w, d, lowOnly = false) => {
     world.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, lowOnly });
     const lastAdded = scene.children[scene.children.length - 1];
@@ -342,6 +346,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   const roofMat = M(0x838890, { roughness: 0.88 });
   const box6 = (wallM) => [wallM, wallM, roofMat, roofMat, wallM, wallM];
 
+  await stage('jordan');
   // ============================================================================
   // 1. JORDAN HEARTLAND — exterior-inspired DGJS at 1 Jordan Road.
   // +Z in model space faces the game plaza; this is not the real campus orientation.
@@ -414,6 +419,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '澳洲牛奶冰室 Dairy Cafe', -16.5, 5.2, -74.0, 9.8, '#1e274e', Math.PI, '#ffe066', 'PARKES ST · 白加士街');
   }
 
+  await stage('mongkok');
   // ============================================================================
   // 1B. MONG KOK DISTRICT (旺角 — Northern Heart of Yau Tsim Mong, z = -234..-174)
   // ============================================================================
@@ -452,6 +458,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   }
   // ---- Reference-based heritage stops on the compressed Kowloon street grid. ----
   for (const p of ADDED_KOWLOON_ARCHITECTURE) {
+    await yieldBuild();
     const g = p.create();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.yaw;
@@ -464,6 +471,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   // Separate blocks keep both courtyard passages walkable. A plaque belongs
   // to its building, so the camera can hide the two together near the player.
   for (const p of CITY_ARCHITECTURE) {
+    await yieldBuild();
     const g = p.create();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.yaw;
@@ -527,6 +535,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '🔬 香港科學館及歷史博物館 Science Museum', 73.5, 7.6, -15, 13.5, '#ffe29a', -Math.PI / 2, '#3a2234', 'TST EAST · 尖沙咀東');
   }
 
+  await stage('ymt');
   // ============================================================================
   // 2. YAU MA TEI DISTRICT (油麻地 — North of Jordan Road, z = -170..-100)
   // ============================================================================
@@ -544,6 +553,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
   // ---- Waterloo cluster: market west of Reclamation, theatre just east of it,
   // ---- and the red-brick office across the compressed Canton/Shanghai spine.
   {
+    await yieldBuild();
     const g = createFruitMarketExterior();
     g.position.set(-94.3, 0, -160.4);
     scene.add(g);
@@ -551,6 +561,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(-94.3, -160.4, '#d98c3c', 6);
     facadePlaque('油麻地果欄', 'YAU MA TEI FRUIT MARKET', -91.91, 3.48, -155.608, 3.57, 0.61, '#5c5c48', 0);
 
+    await yieldBuild();
     const office = createYauMaTeiRedBrickExterior();
     office.position.set(-48.6, 0, -161.3);
     office.rotation.y = Math.PI / 2;
@@ -625,6 +636,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     mark(-28, -128, '#2f743f', 5);
   }
 
+  await stage('tst');
   // ============================================================================
   // 3. TSIM SHA TSUI & NATHAN ROAD GOLDEN MILE
   // ============================================================================
@@ -666,6 +678,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       -15.32, 5.55, -4, 8.3, 1.03, '#2d514c', Math.PI / 2);
   }
 
+  await yieldBuild();
   // ---- Kowloon-Canton Railway Clock Tower (-68, 118) ----
   {
     const g = createHeritageClockTower();
@@ -777,6 +790,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '香港藝術館 HKMoA', 4, 5.2, 111.4, 11.5, '#ffd996', Math.PI, '#242b38');
   }
 
+  await yieldBuild();
   // ---- The Peninsula (-24, 80) — BLENDER GLB H-Wing + Helipad Office Tower! ----
   {
     const g = new THREE.Group();
@@ -830,6 +844,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       11.85, 4.59, 72, 8.68, 1.12, '#66423b', -Math.PI / 2);
   }
 
+  await yieldBuild();
   // ---- Victoria Dockside: planted K11 podium and its adjacent stepped Rosewood tower. ----
   {
     const g = createK11MuseaExterior();
@@ -851,6 +866,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
       8.35, 1.02, '#4c5150', Math.PI);
   }
 
+  await yieldBuild();
   // ---- Harbour City precinct, China HK City, Ocean Terminal and the skyline. ----
   {
     const mallGroup = createHarbourCityExterior();
@@ -932,6 +948,7 @@ export function addLandmarks(scene, world, { buildingTexture }) {
     addSign(scene, '星光大道 Avenue of Stars', 60, 3.4, 128, 14, '#ffd35c', Math.PI, '#241c2c');
   }
 
+  await stage('central');
   // ============================================================================
   // 4. CENTRAL DISTRICT — HONG KONG ISLAND (中環 · 搭天星小輪 / 港鐵過海!)
   // ============================================================================

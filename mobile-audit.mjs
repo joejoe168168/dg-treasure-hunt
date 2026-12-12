@@ -64,7 +64,6 @@ try {
         noHorizOverflow: card.scrollWidth <= card.clientWidth + 2,
         charRowFits: charRow.scrollWidth <= card.clientWidth + 2,
         iosZoomSafe: nameFontPx >= 16 && roomFontPx >= 16,
-        portraitFov: window.__dg.camera.fov,
       };
     });
     assert.ok(startAudit.touchAction.includes('pan-y') && startAudit.touchAction.includes('pinch-zoom'),
@@ -72,13 +71,14 @@ try {
     assert.equal(startAudit.noHorizOverflow, true, 'Start card has zero horizontal overflow on 390px phone');
     assert.equal(startAudit.charRowFits, true, 'All 5 character cards fit inside 390px width');
     assert.equal(startAudit.iosZoomSafe, true, 'Inputs >= 16px prevent iOS Safari forced zoom');
-    assert.ok(startAudit.portraitFov >= 65, `Portrait camera widens FOV (${startAudit.portraitFov})`);
 
     await pg.screenshot({ path: artifactPath('mobile-portrait-start.png') });
 
     await pg.type('#player-name', 'HaileyM');
     await pg.tap('#start-btn');
     await pg.waitForFunction(() => window.__dg.state.phase === 'play');
+    startAudit.portraitFov = await pg.evaluate(() => window.__dg.camera.fov);
+    assert.ok(startAudit.portraitFov >= 65, `Portrait camera widens FOV (${startAudit.portraitFov})`);
     await delay(500);
     await pg.screenshot({ path: artifactPath('mobile-portrait-play.png') });
 

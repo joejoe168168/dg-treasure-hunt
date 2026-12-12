@@ -3,22 +3,31 @@
 //   Yau Ma Tei · Jordan (DGJS Campus) · Tsim Sha Tsui · Central
 // ============================================================
 import * as THREE from 'three';
+import '../css/market-arcade.css';
+import '../css/mtr-ride.css';
+import '../css/ferry-ride.css';
+import {
+  state, settings, savePreference, applyDisplaySettings, dialogAccessibility, inspection,
+} from './app/shell.js';
+import { startupStage, firstFrameReady, closeStartup } from './app/startup.js';
 import { createGirl, animateGirl, CHARACTER_VARIANTS, getCharacterVariant } from './character.js';
 import {
   createWorld, CHEST_SPOTS, STAR_SPOTS, GIFT_SPOTS, FOOD_STALLS, NPC_SPOTS, ROADS, MAP, FERRY_PIERS,
 } from './world.js';
 import { resetQuestionPool, recordQuestionResult, loadTopicMastery, CATEGORIES, DIFFICULTIES } from './questions.js';
-import { sfx, startBgm, toggleBgm, setMusicVolume, setEffectsVolume, stopAudio, playFerrySound } from './audio.js';
+import { sfx, startBgm, toggleBgm, stopAudio, playFerrySound } from './audio.js';
 import { IS_TOUCH, configureSceneQuality, QUALITY_PREFERENCE, QUALITY_PRESETS, chooseQualityPreset, rendererCapabilities, pointLight } from './quality.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
-  saveScore, loadBoard, renderBoard, fetchRemoteBoard, submitScore,
+  saveScore, loadBoard, renderBoard, submitScore,
 } from './leaderboard.js';
 import { InputController, INPUT_ACTIONS, isGameShortcut } from './systems/input-controller.js';
 import { bearingInView, movementInView } from './systems/player-movement.js';
+import { createNpcDetails, createLightBudget, occlusionShaderTemplates } from './systems/walking-detail.js';
+import { createPolaroids } from './systems/polaroids.js';
 import { drawingPixelRatio } from './app/viewport.js';
 import { InteractionSystem } from './systems/interaction-system.js';
 import { GAME_CONFIG, STORAGE_KEYS } from './app/config.js';
@@ -32,13 +41,11 @@ import { completeChest, missionStatus } from './systems/mission-system.js';
 import { QuizSystem } from './systems/quiz-system.js';
 import { QuizView } from './ui/quiz-view.js';
 import { GameHud } from './ui/hud.js';
-import { DialogAccessibility } from './ui/dialog-accessibility.js';
 import { SpatialHash } from './systems/spatial-hash.js';
 import { normalizePlayerName } from './app/leaderboard-validation.js';
 import { disposeObject3D } from './systems/three-dispose.js';
 import { MiniGameManager } from './systems/minigames.js';
 import { MultiplayerSystem } from './systems/multiplayer-system.js';
-import { applyLanguageCopy } from './ui/i18n.js';
 import { MtrRide, mtrRoute, mtrCopy, mtrStation, mtrStopName } from './ui/mtr-ride.js';
 import { FerryRide } from './ferry-ride.js';
 
@@ -48,13 +55,9 @@ const canvas = $('game-canvas');
 const startScreen = $('start-screen'), hud = $('hud');
 const quizScreen = $('quiz-screen'), chestResult = $('chest-result');
 const victoryScreen = $('victory-screen');
-const nameInput = $('player-name'), startBtn = $('start-btn');
+const nameInput = $('player-name');
 const isTouch = IS_TOUCH;
 const tutorialCard = $('tutorial-card');
-const dialogAccessibility = new DialogAccessibility(document, {
-  allowInitialTextFocus: !isTouch,
-  fallbackFocus: canvas,
-});
 const hudView = new GameHud({ document, isTouch, map: MAP, roads: ROADS });
 const interactPrompt = hudView.interactPrompt, actionBtn = hudView.actionButton;
 const quizView = new QuizView({
@@ -63,7 +66,7 @@ const quizView = new QuizView({
   resultEmoji: $('chest-result-emoji'), resultTitle: $('chest-result-title'), resultText: $('chest-result-text'),
 });
 
-if (isTouch) document.body.classList.add('touch-device');
+await startupStage('renderer');
 
 // ---------------- Renderer / Scene / Camera ----------------
 // Enable hardware MSAA even on mobile (iOS Apple GPUs perform tile-memory MSAA nearly for free!)
@@ -145,14 +148,6 @@ window.addEventListener('resize', () => {
     syncViewport();
   });
 });
-function syncVisibleDialogHeight() {
-  // On browsers that overlay the on-screen keyboard, keep dialog controls reachable.
-  const viewport = window.visualViewport;
-  const height = viewport && Math.abs(viewport.scale - 1) < .01 ? `${viewport.height}px` : '';
-  document.documentElement.style.setProperty('--visual-dialog-height', height);
-}
-window.visualViewport?.addEventListener('resize', syncVisibleDialogHeight);
-syncVisibleDialogHeight();
 
 const gpuCapabilities = rendererCapabilities(renderer);
 document.documentElement.dataset.qualityRuntime = rendererPreset.name;
@@ -173,14 +168,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------------- World & Persistent Player Root ----------------
-const world = createWorld(scene, softwareGL ? null : renderer);
+const world = await createWorld(scene, softwareGL ? null : renderer, startupStage);
 world.systems.start();
 
-const savedVariant = (() => {
-  try { return localStorage.getItem(STORAGE_KEYS.character) || 'classic'; } catch { return 'classic'; }
-})();
-
-const girl = createGirl(savedVariant);
+await startupStage('treasure');
+const girl = createGirl(state.characterVariant);
 girl.scale.setScalar(1.45 * (girl.userData.baseScale || 1));
 girl.position.set(0, 0, -15);
 scene.add(girl);
@@ -214,7 +206,7 @@ function refreshHudIdentity() {
  * Swap the player's 3D DGJS schoolgirl shape/hair live without breaking
  * object references (window.__dg.girl / InteractionSystem.player).
  */
-function applyCharacterVariant(variantId, announce = false) {
+export function applyCharacterVariant(variantId, announce = false) {
   pausedFrameDirty = true;
   const spec = getCharacterVariant(variantId);
   state.characterVariant = spec.id;
@@ -236,6 +228,7 @@ function applyCharacterVariant(variantId, announce = false) {
 
   document.querySelectorAll('#character-row .char-card').forEach(btn => {
     btn.classList.toggle('selected', btn.dataset.char === spec.id);
+    btn.setAttribute('aria-pressed', String(btn.dataset.char === spec.id));
   });
   const charSelect = $('character-setting');
   if (charSelect) charSelect.value = spec.id;
@@ -304,6 +297,11 @@ const chests = CHEST_SPOTS.map((spot, i) => {
   scene.add(chest);
   return chest;
 });
+
+if (!IS_TOUCH) {
+  const budget = createLightBudget(scene, girl.position);
+  scene.onBeforeRender = () => budget(rendererPreset.name !== 'low');
+}
 
 const trailCrumbs = [];
 {
@@ -778,15 +776,7 @@ for (const ps of PHOTO_SPOTS) {
   ps.ring = ring;
 }
 
-function capturePolaroid(name) {
-  if (composer) composer.render();
-  else renderer.render(scene, camera);
-  let dataUrl = '';
-  try { dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.68); } catch { /* ignore */ }
-  const shot = { name, dataUrl };
-  album.push(shot);
-  hudView.addPolaroid({ name, dataUrl, album });
-}
+const polaroids = createPolaroids(album, shot => hudView.addPolaroid({ ...shot, album }));
 
 function checkPhotoSpots() {
   for (const ps of PHOTO_SPOTS) {
@@ -796,7 +786,7 @@ function checkPhotoSpots() {
       ps.ring.visible = false;
       state.score += 25;
       sfx.camera(); sfx.correct();
-      capturePolaroid(ps.name);
+      polaroids.queue(ps.name);
       flashEl.style.opacity = '0.9';
       setTimeout(() => { flashEl.style.opacity = '0'; }, 130);
       toast(`📸 喺${ps.name}影咗張靚相！收入相簿喇 (+25 分)`, 3500);
@@ -978,7 +968,9 @@ function updatePigeons(dt, t) {
   }
 }
 
+await startupStage('characters');
 // ---------------- Diverse DGJS NPC Classmates (All 5 Shapes!) ----------------
+const makeNpcDetail = createNpcDetails();
 const npcs = NPC_SPOTS.map((spot, i) => {
   const variant = spot.variant || CHARACTER_VARIANTS[i % CHARACTER_VARIANTS.length].id;
   const npc = createGirl(variant);
@@ -996,34 +988,40 @@ const npcs = NPC_SPOTS.map((spot, i) => {
     new THREE.MeshBasicMaterial({ color: 0x2b3f8c }));
   dots.position.set(0, 2.15, 0.24);
   npc.add(dots);
-  return { model: npc, bubble, fact: spot.fact, opensGame: spot.opensGame || null, talked: false, baseRot: npc.rotation.y, idx: i };
+  const updateDetail = makeNpcDetail(npc);
+  updateDetail(camera.position);
+  return { model: npc, updateDetail, bubble, fact: spot.fact, opensGame: spot.opensGame || null, talked: false, baseRot: npc.rotation.y, idx: i };
 });
 
 // ---------------- Pooled Sparkle Bursts ----------------
 const SPARKLE_N = 28;
-const bursts = [];
+function makeBurst() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKLE_N * 3), 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.28, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  pts.visible = false;
+  // Reusing a burst across districts invalidates the first burst's bounds.
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { pts, vels: Array.from({ length: SPARKLE_N }, () => new THREE.Vector3()), life: 0 };
+}
+const bursts = [makeBurst()]; // include the first pickup shader in startup's compileAsync
 function sparkleBurst(pos, color = 0xffd35c) {
   let b = bursts.find(item => item.life <= 0);
-  if (!b) {
-    if (bursts.length >= 10) b = bursts[0];
-    else {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKLE_N * 3), 3));
-      const pts = new THREE.Points(geo, new THREE.PointsMaterial({
-        color, size: 0.28, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-      scene.add(pts);
-      b = { pts, vels: Array.from({ length: SPARKLE_N }, () => new THREE.Vector3()), life: 0 };
-      bursts.push(b);
-    }
+  if (!b && bursts.length < 10) {
+    b = makeBurst();
+    bursts.push(b);
   }
+  b ||= bursts[0];
   b.life = 1.1;
   b.pts.material.color.set(color);
   b.pts.material.opacity = 1;
   b.pts.visible = true;
   const posAttr = b.pts.geometry.attributes.position;
   for (let i = 0; i < SPARKLE_N; i++) {
-    posAttr.array.set([pos.x, pos.y + 1, pos.z], i * 3);
+    posAttr.setXYZ(i, pos.x, pos.y + 1, pos.z);
     const a = Math.random() * Math.PI * 2, up = 2 + Math.random() * 4;
     b.vels[i].set(Math.cos(a) * (1 + Math.random() * 2), up, Math.sin(a) * (1 + Math.random() * 2));
   }
@@ -1055,9 +1053,6 @@ function popAt(pos, text) {
 }
 
 // ---------------- Game State, Mini-Games & Multiplayer ----------------
-const state = createGameState();
-state.characterVariant = savedVariant;
-
 const miniGames = new MiniGameManager({
   document,
   sfx,
@@ -1098,23 +1093,6 @@ const multiplayer = new MultiplayerSystem({
 });
 
 // ---------------- Persistent Settings & Live Quality / Language ----------------
-const settings = (() => {
-  try {
-    return {
-      reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
-      invertCamera: false, fixedCamera: false, musicVolume: 1, effectsVolume: 1,
-      language: 'bilingual', textSize: 'standard', quality: 'auto', onlineScores: true,
-      ...JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || '{}'),
-    };
-  } catch {
-    return {
-      reducedMotion: false, smoothCamera: true, cameraSensitivity: 1,
-      invertCamera: false, fixedCamera: false, musicVolume: 1, effectsVolume: 1,
-      language: 'bilingual', textSize: 'standard', quality: 'auto', onlineScores: true,
-    };
-  }
-})();
-
 function applyQualityLive(qualityPref) {
   const nextPreset = qualityPref === 'auto'
     ? chooseQualityPreset(renderer, 'auto')
@@ -1127,15 +1105,9 @@ function applyQualityLive(qualityPref) {
   document.documentElement.dataset.qualityRuntime = nextPreset.name;
 }
 
-// Some mobile browsers expose localStorage but reject writes (e.g. quota).
-// The current run should remain playable even if preferences won't persist.
-function savePreference(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* in-memory settings stay active */ }
-}
-
 function applySettings() {
   pausedFrameDirty = true;
-  document.body.classList.toggle('reduced-motion', settings.reducedMotion);
+  applyDisplaySettings();
   $('reduced-motion-setting').checked = settings.reducedMotion;
   $('smooth-camera-setting').checked = settings.smoothCamera;
   $('camera-sensitivity-setting').value = settings.cameraSensitivity;
@@ -1148,15 +1120,8 @@ function applySettings() {
   $('quality-setting').value = settings.quality;
   $('online-scores-setting').checked = settings.onlineScores;
   if ($('character-setting')) $('character-setting').value = state.characterVariant;
-  document.documentElement.dataset.language = settings.language;
-  document.body.dataset.textSize = settings.textSize;
-  document.documentElement.dataset.quality = settings.quality;
-  setMusicVolume(settings.musicVolume);
-  setEffectsVolume(settings.effectsVolume);
-  applyLanguageCopy(document, settings.language);
   savePreference(STORAGE_KEYS.settings, JSON.stringify(settings));
 }
-applyCharacterVariant(savedVariant, false);
 applySettings();
 
 const syncRemoteScore = (...args) => settings.onlineScores ? submitScore(...args) : Promise.resolve(null);
@@ -2078,7 +2043,7 @@ function resetRunToStart() {
   bauhinia.visible = true;
   photoTaken.clear();
   PHOTO_SPOTS.forEach(ps => { if (ps.ring) ps.ring.visible = true; });
-  album.length = 0;
+  polaroids.clear();
   $('album-thumbs')?.replaceChildren();
   hudView.renderAlbum(album);
 
@@ -2148,40 +2113,10 @@ function resetRunToStart() {
 
 $('replay-btn').addEventListener('click', resetRunToStart);
 
-// ---------------- Start Screen Flow ----------------
-renderBoard($('start-lb-list'), loadBoard());
-if (settings.onlineScores) {
-  fetchRemoteBoard().then((remote) => {
-    if (remote && remote.length) renderBoard($('start-lb-list'), remote);
-  });
-}
-nameInput.addEventListener('input', () => {
-  startBtn.disabled = normalizePlayerName(nameInput.value).length === 0;
-});
-nameInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !startBtn.disabled) startBtn.click();
-  e.stopPropagation();
-});
-
-document.querySelectorAll('#character-row .char-card').forEach(btn => {
-  btn.addEventListener('click', () => {
-    applyCharacterVariant(btn.dataset.char, false);
-    sfx.click();
-  });
-});
-
-document.querySelectorAll('#difficulty-row .diff-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#difficulty-row .diff-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    state.difficulty = btn.dataset.diff;
-    sfx.click();
-  });
-});
-
+// ---------------- Session controls ----------------
 const TIME_ORDER = ['morning', 'sunset', 'night'];
 const TIME_LABELS = { morning: '🌅 早晨', sunset: '🌇 黃昏', night: '🌃 夜晚' };
-function applyTimeMode(mode) {
+export function applyTimeMode(mode) {
   const resolved = TIME_ORDER.includes(mode) ? mode : 'morning';
   state.timeMode = resolved;
   state.morning = resolved === 'morning';
@@ -2189,24 +2124,9 @@ function applyTimeMode(mode) {
   $('time-btn').textContent = TIME_LABELS[resolved];
   document.querySelectorAll('#time-row .time-btn').forEach(b => {
     b.classList.toggle('selected', b.dataset.time === resolved);
+    b.setAttribute('aria-pressed', String(b.dataset.time === resolved));
   });
 }
-
-document.querySelectorAll('#time-row .time-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    applyTimeMode(btn.dataset.time);
-    sfx.click();
-  });
-});
-
-document.querySelectorAll('#session-row .diff-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#session-row .diff-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    state.sessionMode = btn.dataset.session;
-    sfx.click();
-  });
-});
 
 $('time-btn').addEventListener('click', () => {
   // Preserve the first tap from morning to night, then visit sunset too.
@@ -2214,37 +2134,67 @@ $('time-btn').addEventListener('click', () => {
   applyTimeMode(next);
   sfx.click();
 });
-applyTimeMode('morning');
+applyTimeMode(state.timeMode);
 
 $('mute-btn').addEventListener('click', () => {
   const muted = toggleBgm();
   $('mute-btn').textContent = muted ? '🔇 音樂' : '🔊 音樂';
 });
 
-startBtn.addEventListener('click', () => {
-  state.playerName = normalizePlayerName(nameInput.value);
-  if (!state.playerName) { nameInput.focus(); return; }
-  sfx.unlock();
-  sfx.click();
+// The first session renders under the progress card. Replay reuses the same
+// world, animation loop, input listeners and renderer; it never re-imports them.
+let initialized = false;
+export async function beginSession({ name, online, room, bots }) {
+  if (state.phase !== 'start') return;
+  state.playerName = name;
+  const session = inspection ? null : configureSession(state, chests, state.sessionMode);
+  if (!initialized) {
+    // compileAsync doesn't call Three's render hooks: use the gameplay light
+    // budget here too, so the first walk doesn't compile a second shader set.
+    await startupStage('shaders');
+    scene.updateMatrixWorld(true);
+    scene.onBeforeRender(renderer, scene, camera);
+    // Bloom's RenderPass targets a linear buffer. Compiling for the canvas
+    // instead generates a second, unused set of tone-mapped shader variants.
+    const previousTarget = renderer.getRenderTarget();
+    let compiling;
+    try {
+      if (composer) renderer.setRenderTarget(composer.readBuffer);
+      compiling = renderer.compileAsync(scene, camera);
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
+    await compiling;
+    await startupStage('frame');
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost during startup');
+    await firstFrameReady();
+    initialized = true;
+    loop();
+  }
+  closeStartup();
+  if (inspection) {
+    if (inspection.showHud) {
+      hud.classList.remove('hidden');
+      state.phase = 'play';
+    }
+    return;
+  }
   startBgm();
   resetQuestionPool();
-  const session = configureSession(state, chests, state.sessionMode);
-  startScreen.classList.add('hidden');
   hud.classList.remove('hidden');
   refreshHudIdentity();
   state.phase = 'play';
   startSessionClock(state);
 
   // Multiplayer room & optional classmate bots
-  const mpEnabled = $('mp-enable-check')?.checked;
-  const mpBots = $('mp-bots-check')?.checked;
-  if (mpEnabled) {
-    const code = $('mp-room-input')?.value || 'DG88';
-    multiplayer.joinRoom(code, { withBots: mpBots });
+  if (online) {
+    multiplayer.joinRoom(room, { withBots: bots });
   } else {
     // Choosing AI classmates alone must not announce a child to a shared room.
     multiplayer.leaveRoom();
-    multiplayer.setBots(mpBots);
+    multiplayer.setBots(bots);
   }
   hudView.updateMultiplayerHud(multiplayer);
 
@@ -2260,7 +2210,7 @@ startBtn.addEventListener('click', () => {
     $('orientation-hint').classList.remove('hidden');
     setTimeout(() => $('orientation-hint').classList.add('hidden'), 5000);
   }
-});
+}
 
 // ---------------- Pickups ----------------
 function grantGift() {
@@ -2404,6 +2354,7 @@ function resolveCameraObstruction(desired) {
 }
 
 // See-Through Building Occlusion: smoothly turns any building between camera & girl translucent!
+scene.add(occlusionShaderTemplates());
 const fadedMatCache = new WeakMap();
 const fadedOccluders = new Set();
 function getTranslucentMaterial(mat) {
@@ -2472,11 +2423,9 @@ function updateBuildingOcclusion() {
 }
 
 let loopArmed = false;
-let skipNextFrame = false;
 function loop() {
   requestAnimationFrame(loop);
   if (!loopArmed) { loopArmed = true; return; }
-  if (skipNextFrame) { skipNextFrame = false; return; }
   if (pageHidden) return;
   const frameStart = performance.now();
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -2606,7 +2555,7 @@ function loop() {
     }
   }
   for (const npc of simulationActive ? npcs : []) {
-    animateGirl(npc.model, dt, 0);
+    if (npc.updateDetail(camera.position)) animateGirl(npc.model, dt, 0);
     npc.model.rotation.y = npc.baseRot + Math.sin(t * 0.4 + npc.idx * 2) * 0.6;
     npc.bubble.scale.setScalar(1 + Math.sin(t * 3 + npc.idx) * 0.12);
   }
@@ -2884,48 +2833,19 @@ function loop() {
   else renderer.render(scene, camera);
 
   const frameMs = performance.now() - frameStart;
-  if (frameMs > 90) skipNextFrame = true;
+  polaroids.capture(canvas);
   if (composer && frameMs > 120) syncPostProcessing({ bloom: false });
 }
 
-// Landmark visual QA inspection presets (?inspect=dgjs, central, ymt, clock, ...)
-const inspectKey = new URLSearchParams(location.search).get('inspect');
-const inspectViews = {
-  dgjs:      { target: [34, 6, -56],    camera: [34, 11, -86] },
-  ymt:       { target: [-62, 6, -135],  camera: [-36, 16, -108] },
-  central:   { target: [5, 22, 266],    camera: [-12, 24, 212] },
-  clock:     { target: [-68, 18, 118],  camera: [-68, 24, 80] },
-  pier:      { target: [-86, 6, 120],   camera: [-86, 14, 90] },
-  space:     { target: [-16, 8, 116],   camera: [-16, 16, 84] },
-  peninsula: { target: [-24, 14, 82],   camera: [-24, 18, 114] },
-  isquare:   { target: [-20, 22, 38],   camera: [10, 28, 6] },
-  k11:       { target: [48, 16, 110],   camera: [90, 28, 68] },
-  cultural:  { target: [-48, 8, 117],   camera: [-48, 16, 86] },
-  heritage:  { target: [-46, 10, 84],   camera: [-24, 16, 110] },
-  mosque:    { target: [-18, 10, -4],   camera: [10, 16, 24] },
-  park:      { target: [-38, 3, -18],   camera: [-18, 12, 6] },
-  ocean:     { target: [-108, 4, 48],   camera: [-88, 14, 72] },
-  harbour:   { target: [-80, 10, 40],   camera: [-48, 22, 8] },
-  dog:       { target: [-11, .6, -20],  camera: [-11, 4, -27], player: [-14, 0, -22], showHud: true },
-  chest:     { target: [-68, 1, 110],   camera: [-68, 4, 102], player: [-65, 0, 107], showHud: true },
-  npc:       { target: [-38, 1.5, -8],  camera: [-38, 4, -15], player: [-41, 0, -10], showHud: true },
-};
-if (inspectViews[inspectKey]) {
-  const view = inspectViews[inspectKey];
+if (inspection) {
   window.__camLock = true;
-  $('start-screen').classList.add('hidden');
-  if (!view.showHud) $('hud').classList.add('hidden');
-  else {
-    $('hud').classList.remove('hidden');
-    state.phase = 'play';
-  }
-  if (view.player) girl.position.set(...view.player);
-  camera.position.set(...view.camera);
-  camera.lookAt(...view.target);
+  if (inspection.player) girl.position.set(...inspection.player);
+  camera.position.set(...inspection.camera);
+  camera.lookAt(...inspection.target);
 }
 
 window.__dg = {
-  girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, get rendererPreset() { return rendererPreset; },
+  MAP, girl, chests, state, openChest, camera, renderer, scene, world, gpuCapabilities, get rendererPreset() { return rendererPreset; },
   coins, stars, gifts, foodStalls, npcs, dog, luckyCat, quiz, MTR_STATIONS, FERRY_PIERS,
   doInteract, activatePointerTarget, checkPickups, rideMtr, rideMtrTo, openMtrModal, rideStarFerry, showVictory, input, interactions,
   cameraOrbit, CAM_PRESETS, applyCameraPreset, settings, album, STAMP_DEFS, PHOTO_SPOTS, CHARACTER_VARIANTS,
@@ -2936,7 +2856,6 @@ window.__dg = {
   get ferryBusy() { return ferryBusy; },
 };
 
-loop();
 window.addEventListener('beforeunload', () => {
   multiplayer.leaveRoom();
   miniGames.stopCurrent();

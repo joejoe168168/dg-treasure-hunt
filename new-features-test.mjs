@@ -37,17 +37,11 @@ async function newPage() {
 try {
   // 1. Character variants, Sunset mode, Grand 24-chest mode, Star Ferry & Mini-Games
   const pageA = await newPage();
-  const scales = {};
-  for (const id of ['classic', 'tall', 'petite', 'curvy', 'slender']) {
+  const variants = ['classic', 'tall', 'petite', 'curvy', 'slender'];
+  for (const id of variants) {
     await pageA.click(`[data-char="${id}"]`);
-    scales[id] = await pageA.evaluate(() => ({
-      variant: window.__dg.girl.userData.variant,
-      scaleY: window.__dg.girl.scale.y,
-    }));
-    assert.equal(scales[id].variant, id);
+    assert.equal(await pageA.evaluate(() => window.__dg.state.characterVariant), id);
   }
-  assert.ok(scales.tall.scaleY > scales.classic.scaleY && scales.classic.scaleY > scales.petite.scaleY,
-    'Character shapes have distinct 3D heights (Chloe > Hailey > Sophie)');
 
   // Select Charlotte (curvy + glasses), Sunset mode, Grand 24-landmark mode, Multiplayer room + bots
   await pageA.click('[data-char="curvy"]');
@@ -71,6 +65,19 @@ try {
   assert.equal(grandState.timeMode, 'sunset');
   assert.equal(grandState.variant, 'curvy');
   assert.equal(grandState.mpEnabled, true);
+
+  // The 3D model is intentionally not constructed until the first Start.
+  const scales = {};
+  for (const id of variants) {
+    scales[id] = await pageA.evaluate(variant => {
+      window.__dg.applyCharacterVariant(variant);
+      return { variant: window.__dg.girl.userData.variant, scaleY: window.__dg.girl.scale.y };
+    }, id);
+    assert.equal(scales[id].variant, id);
+  }
+  await pageA.evaluate(() => window.__dg.applyCharacterVariant('curvy'));
+  assert.ok(scales.tall.scaleY > scales.classic.scaleY && scales.classic.scaleY > scales.petite.scaleY,
+    'Character shapes have distinct 3D heights (Chloe > Hailey > Sophie)');
 
   // 2. Second browser tab joins the SAME multiplayer room ('DG88') as Athena ('slender')!
   const pageB = await newPage();

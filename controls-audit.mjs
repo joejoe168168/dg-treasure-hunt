@@ -78,7 +78,7 @@ try {
       localStorage.setItem('dg-treasure-hunt-settings-v1', JSON.stringify({ onlineScores: false }));
     });
     await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => window.__dg?.renderer, { timeout: 60000 });
+    await page.waitForFunction(() => window.__dg?.state, { timeout: 60000 });
     await page.waitForFunction(() => document.activeElement !== document.body, { timeout: 8000 }).catch(() => {});
     const focus = await page.evaluate(() => ({
       active: document.activeElement?.id, tag: document.activeElement?.tagName, body: document.body.className,
